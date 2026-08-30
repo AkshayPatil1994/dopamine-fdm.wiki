@@ -1,6 +1,6 @@
 # Numerics & Governing Equations
 
-← [Home](Home)
+← [[Home|Home]]
 
 `dopamine-fdm` integrates the incompressible Navier–Stokes equations on distributed-memory
 systems via MPI (2decomp&fft 2-D pencil decomposition, auto-preferring a 1-D z-slab split
@@ -25,7 +25,7 @@ where $\omega_x = 2\pi / T_{\mathrm{wave},x}$ and $\omega_z = 2\pi / T_{\mathrm{
 are derived from the user-supplied wave periods, and $\varphi_x$, $\varphi_z$ are
 optional phase offsets (radians, default 0). Setting $T_{\mathrm{wave},x} = 0$ (or
 $T_{\mathrm{wave},z} = 0$) disables oscillation in that direction, recovering steady
-forcing. Configured via `&PHYSICS` — see [Input Parameters](Input-Parameters.md#physics).
+forcing. Configured via `&PHYSICS` — see [[Input Parameters|Input-Parameters#physics]].
 
 ## 2. Spatial discretisation
 
@@ -45,7 +45,7 @@ The grid is **uniform** in the homogeneous $x$ and $z$ directions (spacing $\Del
 $\Delta z$) and **non-uniform** in the wall-normal $y$ direction. Seven vertical-grid
 options are provided (uniform, symmetric/single-sided hyperbolic tangent stretching, and
 roughness-sublayer variants), configured via `grid_type` and `alpha_grid` — see
-[Input Parameters § DOMAIN](Input-Parameters.md#domain).
+[[Input Parameters § DOMAIN|Input-Parameters#domain]].
 
 ### 2.2 Finite differences
 
@@ -93,7 +93,7 @@ available:
 
 These two switches are independent: `nsteps` and `nsave` can each be positive or
 negative in any combination. Configured via `&NUMERICS` — see
-[Input Parameters](Input-Parameters.md#numerics).
+[[Input Parameters|Input-Parameters#numerics]].
 
 ## 4. Pressure projection (fractional step method)
 
@@ -139,7 +139,7 @@ grid itself is set up.
 > — the maintained fork of the original 2DECOMP&FFT library (Li, N. & Laizet, S. (2010).
 > *2DECOMP&FFT – a highly scalable 2D decomposition library for FFT-based
 > simulations*, Cray User Group 2010). Vendored at `v2.1.0` — see
-> [Installation § Dependencies](Installation.md#dependencies).
+> [[Installation § Dependencies|Installation#dependencies]].
 
 > **Reference (fractional step):** Kim, J. & Moin, P. (1985). *Application of a
 > fractional-step method to incompressible Navier–Stokes equations*. J. Comput. Phys.
@@ -160,7 +160,7 @@ and $c_V = 2.5 C_s^2$.
 
 All velocity gradients are evaluated at cell centres by second-order central
 differences; off-diagonal gradients are averaged from the two adjacent face-point
-values. Configured via `&PHYSICS` — see [Input Parameters](Input-Parameters.md#physics).
+values. Configured via `&PHYSICS` — see [[Input Parameters|Input-Parameters#physics]].
 
 > **Reference:** Vreman, A.W. (2004). *An eddy-viscosity subgrid-scale model for
 > turbulent shear flow: Algebraic theory and applications*. Phys. Fluids 16(10),
@@ -183,7 +183,7 @@ boundary conditions.
 The solver itself does **not** compute the SDF — it must be generated ahead of time by
 the `GenSDF` preprocessing tool in `preProcessing/GenSDF/` (which performs the
 fast-sweep distance computation of Zhao et al. (2005) internally) from an OBJ/STL
-geometry — see [Pre- and Post-Processing Tools § GenSDF](Tools.md#gensdf).
+geometry — see [[Pre- and Post-Processing Tools § GenSDF|Tools#gensdf]].
 
 > **Note:** older solver versions accepted a binary face-point mask (`Umask_in`,
 > `ibm_input_mode = 1` in that scheme) and computed the SDF via fast-sweep at solver
@@ -207,7 +207,7 @@ $$U(G) = 2 U_\text{wall} - U(I)$$
 
 No-slip ($U_\text{wall} = 0$) is the default; moving-wall BCs can be set by changing
 `U_wall`, `V_wall`, `W_wall` in `ibm.f90`. Configured via `&IBM` — see
-[Input Parameters](Input-Parameters.md#ibm-optional).
+[[Input Parameters|Input-Parameters#ibm-optional]].
 
 > **Reference:** Tseng, Y.-H. & Ferziger, J.H. (2003). *A ghost-cell immersed boundary
 > method for flow in complex geometry*. J. Comput. Phys. 192(2), 593–623. DOI:
@@ -222,13 +222,13 @@ No-slip ($U_\text{wall} = 0$) is the default; moving-wall BCs can be set by chan
 > **Reference (`GenSDF` implementation):** Patil, A., Paranjothi, U.C.K. &
 > García-Sánchez, C. (2025). *GenSDF: An MPI-Fortran based signed-distance-field
 > generator for computational fluid dynamics applications*. SoftwareX 30, 102117. See
-> [Contributing § Citing this solver](Contributing.md#citing-this-solver) and
-> [Pre- and Post-Processing Tools § GenSDF](Tools.md#gensdf).
+> [[Contributing § Citing this solver|Contributing#citing-this-solver]] and
+> [[Pre- and Post-Processing Tools § GenSDF|Tools#gensdf]].
 
 ### 6.3 Validation — turbulent flow over a wavy wall
 
 The IBM is validated on the `dns_ibm_wavyWall` example (ERCOFTAC Classic Collection
-Case 076, [Examples § dns_ibm_wavyWall](Examples.md#dns_ibm_wavywall); $Re_H = U_b
+Case 076, [[Examples § dns_ibm_wavyWall|Examples#dns_ibm_wavywall]]; $Re_H = U_b
 H/\nu = 6760$), a sinusoidal wavy bottom wall of wavelength $\lambda = 1$,
 amplitude-to-wavelength ratio $a/\lambda = 0.05$, tiled four times over the streamwise
 domain $L_x = 4$. The wall is represented as a precomputed cell-centre SDF
@@ -245,7 +245,7 @@ agree closely with the reference DNS:
 > **Reference (DNS comparison data):** Maaß, C. & Schumann, U. *Direct numerical
 > simulation of separated turbulent flow over a wavy boundary*, as used in the
 > ERCOFTAC Classic Collection Case 076 specification (see
-> [Examples § dns_ibm_wavyWall](Examples.md#dns_ibm_wavywall) for the primary case
+> [[Examples § dns_ibm_wavyWall|Examples#dns_ibm_wavywall]] for the primary case
 > citation).
 
 ## 7. Wall models
@@ -292,7 +292,7 @@ and diffusive flux divergences are normalised by the **local cell width** (the
 face-to-face spacing $x_{i}-x_{i-1}$, $y_{j}-y_{j-1}$, $z_{k}-z_{k-1}$), which
 guarantees discrete conservation on the stretched wall-normal grid and is consistent
 with the momentum solver. Configured via `&SEDIMENT` — see
-[Input Parameters](Input-Parameters.md#sediment-optional--omit-to-disable).
+[[Input Parameters|Input-Parameters#sediment-optional--omit-to-disable]].
 
 ### 8.1 Advection — van Leer slope-limited MUSCL
 
@@ -356,7 +356,7 @@ time. Homogeneous spatial averaging (configurable over $x$, $z$, or both) reduce
 output to 1-D profiles for canonical channel flows. Output files are little-endian
 float64, appended each window for restart continuity. Configured via `&STATISTICS` —
 full output-file layout in
-[Input Parameters § STATISTICS](Input-Parameters.md#statistics-optional--omit-to-disable).
+[[Input Parameters § STATISTICS|Input-Parameters#statistics-optional--omit-to-disable]].
 
 > **Reference:** Pope, S.B. (2000). *Turbulent Flows*. Cambridge University Press. ISBN:
 > 978-0-521-59886-6. DOI:
@@ -367,7 +367,7 @@ full output-file layout in
 The domain is decomposed with **[2decomp&fft](https://github.com/2decomp-fft/2decomp-fft)**'s
 2-D pencil decomposition: the MPI rank grid is `p_row × p_col` (`p_row` splitting $x$,
 `p_col` splitting $z$; $y$ is always fully local to a rank), configured via `p_row`/
-`p_col` in `&DOMAIN` — see [Input Parameters § DOMAIN](Input-Parameters.md#domain). With
+`p_col` in `&DOMAIN` — see [[Input Parameters § DOMAIN|Input-Parameters#domain]]. With
 the default `p_row = 0, p_col = 0` the solver auto-picks: a **pure z-slab split**
 (`p_row = 1`, each rank owning the full $(x,y)$ extent and a contiguous range of
 $z$-planes) whenever that alone gives every rank at least 2 interior $z$-cells — this is
@@ -396,7 +396,7 @@ velocity is imposed at the inlet ($x=0$) and a convective condition advects the 
 at $x=L_x$. The pressure Poisson solve switches from a periodic FFT to a DCT-IV
 transform in $x$ (§4.1), consistent with the non-periodic velocity BC. Configured via
 `&BOUNDARY_CONDITIONS` and `&INFLOW` — see
-[Input Parameters](Input-Parameters.md#inflow-optional--used-only-when-x_bc_type--1).
+[[Input Parameters|Input-Parameters#inflow-optional--used-only-when-x_bc_type--1]].
 
 ### 11.1 Inlet — constant or synthetic eddy method
 
@@ -464,7 +464,7 @@ The Reichardt (1951) profile for IC type 4:
 $$U^+(y^+) = \frac{1}{\kappa}\ln(1 + \kappa y^+) + 7.8\left[1 - e^{-y^+/11} - \frac{y^+}{11}e^{-0.33 y^+}\right]$$
 
 Configured via `&INITIAL_CONDITIONS` — see
-[Input Parameters](Input-Parameters.md#initial_conditions).
+[[Input Parameters|Input-Parameters#initial_conditions]].
 
 > **Reference:** Reichardt, H. (1951). *Vollständige Darstellung der turbulenten
 > Geschwindigkeitsverteilung in glatten Leitungen*. Z. Angew. Math. Mech. 31(7), 208–219.
