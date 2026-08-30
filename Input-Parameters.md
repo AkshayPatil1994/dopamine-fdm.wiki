@@ -1,10 +1,10 @@
 # Input Parameters Reference
 
-← [Home](Home.md)
+← [Home](Home)
 
 Parameters are grouped into Fortran namelists in `input_parameters`. Any namelist group
 marked *optional* may be omitted entirely; the solver will use the documented defaults.
-See also the runnable examples in `examples/` ([Examples](Examples.md)).
+See also the runnable examples in `examples/` ([Examples](Examples)).
 
 ## `&DOMAIN`
 | Parameter | Default | Description |

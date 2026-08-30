@@ -1,6 +1,6 @@
 # Pre- and Post-Processing Tools
 
-← [Home](Home.md)
+← [Home](Home)
 
 ## GenSDF
 

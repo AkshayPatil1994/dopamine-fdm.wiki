@@ -1,6 +1,6 @@
 # Installation & Running
 
-← [Home](Home.md)
+← [Home](Home)
 
 ## Dependencies
 
@@ -92,7 +92,7 @@ touched is still being generated for the GPU.
 ## Running
 
 1. Edit `input_parameters` to set domain size, grid type, physics, and IC options — see
-   the [Input Parameters Reference](Input-Parameters.md) for every field. For the GPU
+   the [Input Parameters Reference](Input-Parameters) for every field. For the GPU
    build, also make sure `nprocs=1` (i.e. launch with `-np 1`) and `x_bc_type` is 0 or 1
    in `&BOUNDARY_CONDITIONS` (see "Building (single-GPU...)" above).
 2. Create the required output directories (adjust paths to match your `fileout` and
@@ -155,4 +155,4 @@ XDMF `JOIN` function rather than three separate scalars:
 python postProcessing/generateXMF.py --case channel_test --nx 513 --ny 128 --nz 257
 ```
 
-See [Pre- and Post-Processing Tools](Tools.md) for the full script reference.
+See [Pre- and Post-Processing Tools](Tools) for the full script reference.

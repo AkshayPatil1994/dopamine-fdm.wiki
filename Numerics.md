@@ -1,6 +1,6 @@
 # Numerics & Governing Equations
 
-← [Home](Home.md)
+← [Home](Home)
 
 `dopamine-fdm` integrates the incompressible Navier–Stokes equations on distributed-memory
 systems via MPI (2decomp&fft 2-D pencil decomposition, auto-preferring a 1-D z-slab split

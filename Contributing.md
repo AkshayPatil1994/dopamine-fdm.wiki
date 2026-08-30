@@ -1,6 +1,6 @@
 # Contributing & Citing
 
-← [Home](Home.md)
+← [Home](Home)
 
 ## License
 
@@ -113,4 +113,4 @@ cite the relevant papers when publishing results obtained with `fdm-dopamine`.
 | Reichardt IC profile | Reichardt, H. (1951). Z. Angew. Math. Mech. **31**(7), 208–219. | [10.1002/zamm.19510310704](https://doi.org/10.1002/zamm.19510310704) |
 | Staggered MAC grid | Harlow, F.H. & Welch, J.E. (1965). Phys. Fluids **8**(12), 2182–2189. | [10.1063/1.1761178](https://doi.org/10.1063/1.1761178) |
 
-See the fuller in-context references throughout [Numerics & Governing Equations](Numerics.md).
+See the fuller in-context references throughout [Numerics & Governing Equations](Numerics).
