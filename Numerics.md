@@ -19,7 +19,7 @@ gradient).
 
 Streamwise ($x$) and spanwise ($z$) forcing:
 
-$$f_x(t) = \frac{\mathrm{d}P}{\mathrm{d}x}\bigg|_0 + U_{b,x}\,\omega_x\cos(\omega_x t + \varphi_x), \qquad f_z(t) = \frac{\mathrm{d}P}{\mathrm{d}z}\bigg|_0 + U_{b,z}\,\omega_z\cos(\omega_z t + \varphi_z)$$
+$$f_x(t) = \frac{\mathrm{d}P}{\mathrm{d}x}\bigg|_0 + U_{b,x}\\,\omega_x\cos(\omega_x t + \varphi_x), \qquad f_z(t) = \frac{\mathrm{d}P}{\mathrm{d}z}\bigg|_0 + U_{b,z}\\,\omega_z\cos(\omega_z t + \varphi_z)$$
 
 where $\omega_x = 2\pi / T_{\mathrm{wave},x}$ and $\omega_z = 2\pi / T_{\mathrm{wave},z}$
 are derived from the user-supplied wave periods, and $\varphi_x$, $\varphi_z$ are
@@ -62,7 +62,7 @@ Time advancement uses the **three-stage, low-storage Runge–Kutta** scheme of W
 (1990) — the same scheme used in the Kim, Moin & Moser (1987) channel flow code and many
 subsequent LES solvers:
 
-$$u^{(s)} = u^{(s-1)} + \alpha_s \Delta t\, R^{(s-1)}, \quad s = 1,2,3$$
+$$u^{(s)} = u^{(s-1)} + \alpha_s \Delta t\\, R^{(s-1)}, \quad s = 1,2,3$$
 
 Coefficients: $\alpha_1 = 8/15$, $\alpha_2 = 5/12$, $\alpha_3 = 3/4$.
 
@@ -108,7 +108,7 @@ $$\nabla^2 \phi = \frac{1}{\Delta t}\nabla\cdot u^*$$
 
 3. Project to a divergence-free field:
 
-$$u^{n+1} = u^* - \Delta t\,\nabla\phi$$
+$$u^{n+1} = u^* - \Delta t\\,\nabla\phi$$
 
 ### 4.1 Spectral Poisson solver
 
@@ -154,7 +154,7 @@ The SGS eddy viscosity $\nu_t$ is provided by the **Vreman (2004) model**, contr
 $$\nu_t = c_V \sqrt{\frac{B_\beta}{\alpha_{ij}\alpha_{ij}}}$$
 
 where $\alpha_{ij} = \partial u_j / \partial x_i$,
-$\beta_{mn} = \sum_l \Delta_l^2\,\alpha_{lm}\alpha_{ln}$,
+$\beta_{mn} = \sum_l \Delta_l^2\\,\alpha_{lm}\alpha_{ln}$,
 $B_\beta = \beta_{11}\beta_{22} - \beta_{12}^2 + \beta_{11}\beta_{33} - \beta_{13}^2 + \beta_{22}\beta_{33} - \beta_{23}^2$,
 and $c_V = 2.5 C_s^2$.
 
@@ -259,7 +259,7 @@ based on the classical log-law, applied when `flat_wall_model_flag = 1` (flat wa
 The wall-normal velocity gradient at the boundary is related to the local wall-shear
 stress through a Robin (slip-length) condition parameterised by $\alpha$:
 
-$$U_\text{ghost} = \alpha_y\,U_\text{interior} + (1-\alpha_y)\,U_\text{wall}$$
+$$U_\text{ghost} = \alpha_y\\,U_\text{interior} + (1-\alpha_y)\\,U_\text{wall}$$
 
 For no-slip ($\alpha_y = 0$) and free-slip ($\alpha_y = 1$) this reduces to the
 respective Dirichlet/Neumann limits.
@@ -269,7 +269,7 @@ respective Dirichlet/Neumann limits.
 The friction velocity $u_\tau$ is obtained by a Newton iteration on the log-law /
 viscous-sublayer composite:
 
-$$u^+ = \begin{cases} y^+ & y^+ < 5 \\ \frac{1}{\kappa}\ln(y^+) + B & y^+ \geq 5 \end{cases}$$
+$$u^+ = \begin{cases} y^+ & y^+ < 5 \\\\ \frac{1}{\kappa}\ln(y^+) + B & y^+ \geq 5 \end{cases}$$
 
 with $\kappa = 0.41$ and $B = 5.2$ (Prandtl–Kármán constants). The iteration uses up to
 20 Newton steps; $\alpha$ is then back-computed from $u_\tau$.
@@ -298,13 +298,13 @@ with the momentum solver. Configured via `&SEDIMENT` — see
 
 Advective face values are obtained from a MUSCL reconstruction of the upwind cell,
 
-$$C_\text{face} = C_\text{up} + \sigma_\text{up}\,\bigl(x_\text{face} - x_{g,\text{up}}\bigr),$$
+$$C_\text{face} = C_\text{up} + \sigma_\text{up}\\,\bigl(x_\text{face} - x_{g,\text{up}}\bigr),$$
 
 where the limited cell-centred slope $\sigma_\text{up}$ uses the **van Leer (1974)
 harmonic-mean limiter** applied to the forward and backward gradients formed with the
 *actual* cell-centre distances:
 
-$$g_f = \frac{C_{m+1}-C_m}{x_{g,m+1}-x_{g,m}}, \quad g_b = \frac{C_m-C_{m-1}}{x_{g,m}-x_{g,m-1}}, \quad \sigma = \begin{cases}\dfrac{2\,g_f g_b}{g_f+g_b}, & g_f g_b > 0,\\[2mm] 0, & \text{otherwise.}\end{cases}$$
+$$g_f = \frac{C_{m+1}-C_m}{x_{g,m+1}-x_{g,m}}, \quad g_b = \frac{C_m-C_{m-1}}{x_{g,m}-x_{g,m-1}}, \quad \sigma = \begin{cases}\dfrac{2\\,g_f g_b}{g_f+g_b}, & g_f g_b > 0,\\\\[2mm] 0, & \text{otherwise.}\end{cases}$$
 
 Because real geometric distances enter both the gradients and the projection to the
 face, the scheme remains **second-order accurate and TVD on non-uniform (stretched)
@@ -326,7 +326,7 @@ falls back to first-order upwind.
 
 The particle settling velocity is computed from the Soulsby (1997) formula:
 
-$$D_* = d_s\left[\frac{(s-1)g}{\nu^2}\right]^{1/3}, \quad w_s = \frac{\nu}{d_s}\left[\sqrt{10.36^2 + 1.049\,D_*^3} - 10.36\right]$$
+$$D_* = d_s\left[\frac{(s-1)g}{\nu^2}\right]^{1/3}, \quad w_s = \frac{\nu}{d_s}\left[\sqrt{10.36^2 + 1.049\\,D_*^3} - 10.36\right]$$
 
 where $s = \rho_s/\rho_f$ is the specific gravity of sediment and $d_s$ is the particle
 diameter.
@@ -345,7 +345,7 @@ $$\frac{DR_{ij}}{Dt} = P_{ij} + \Pi_{ij} + D^\nu_{ij} + D^T_{ij} + \Phi^P_{ij} -
 |------|--------|-------------|
 | Production | $P_{ij}$ | $-R_{ik}\partial\langle U_j\rangle/\partial x_k - R_{jk}\partial\langle U_i\rangle/\partial x_k$ |
 | Pressure–strain | $\Pi_{ij}$ | $\langle p'(\partial u_i'/\partial x_j + \partial u_j'/\partial x_i)\rangle$ |
-| Viscous diffusion | $D^\nu_{ij}$ | $\nu\,\nabla^2 R_{ij}$ |
+| Viscous diffusion | $D^\nu_{ij}$ | $\nu\\,\nabla^2 R_{ij}$ |
 | Turbulent diffusion | $D^T_{ij}$ | $-\partial\langle u_i' u_j' u_k'\rangle/\partial x_k$ |
 | Pressure diffusion | $\Phi^P_{ij}$ | $-\partial(\langle p' u_i'\rangle\delta_{jk} + \langle p' u_j'\rangle\delta_{ik})/\partial x_k$ |
 | Resolved dissipation | $\varepsilon^\text{res}_{ij}$ | $2\nu\langle(\partial u_i'/\partial x_k)(\partial u_j'/\partial x_k)\rangle$ |
@@ -430,9 +430,9 @@ a divergence-free (curl-of-vector-potential) construction after Poletto, Craft &
 At the outlet face, each velocity component is relaxed toward a one-sided upwind
 extrapolation from the interior at a rate set by the local Courant number:
 
-$$F(n_\text{last}) \leftarrow F(n_\text{last}) - C\,\bigl[F(n_\text{last}) - F(n_\text{last}-1)\bigr], \qquad C = \min\!\bigl(\max(U_c,0),\,1\bigr)\frac{\Delta t}{\Delta x}$$
+$$F(n_\text{last}) \leftarrow F(n_\text{last}) - C\\,\bigl[F(n_\text{last}) - F(n_\text{last}-1)\bigr], \qquad C = \min\\!\bigl(\max(U_c,0),\\,1\bigr)\frac{\Delta t}{\Delta x}$$
 
-which discretises $\partial F/\partial t + U_c\,\partial F/\partial x = 0$ by
+which discretises $\partial F/\partial t + U_c\\,\partial F/\partial x = 0$ by
 first-order upwinding; clamping $C$ to $[0,1]$ keeps the update stable and avoids
 pulling from outside the domain under local backflow.
 
