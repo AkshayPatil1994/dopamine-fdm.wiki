@@ -162,6 +162,12 @@ All velocity gradients are evaluated at cell centres by second-order central
 differences; off-diagonal gradients are averaged from the two adjacent face-point
 values. Configured via `&PHYSICS` — see [[Input Parameters|Input-Parameters#physics]].
 
+### 5.1 Validation — turbulent channel flow 
+
+The LES is validated against a a standard turbulent channel flow case used in the Vreman (2004) manuscript. See the profile comparison below that shows excellent agreement between the reference DNS dataset and the LES results using `dopamine-fdm`.
+
+![LES validation results: Mean velocity profile, resolved-RMS velocity profiles, and resolved-stress profile comparison](LES_validation.png)
+
 > **Reference:** Vreman, A.W. (2004). *An eddy-viscosity subgrid-scale model for
 > turbulent shear flow: Algebraic theory and applications*. Phys. Fluids 16(10),
 > 3670–3681. DOI: [10.1063/1.1785131](https://doi.org/10.1063/1.1785131)
