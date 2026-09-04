@@ -21,8 +21,11 @@ See [[Numerics § MPI parallelism|Numerics#10-mpi-parallelism]].
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `nu` | — | Kinematic viscosity |
-| `dPdx` | — | Mean (steady) streamwise pressure gradient |
+| `dPdx` | — | Mean (steady) streamwise pressure gradient (ignored when `flow_forcing_mode = 1`) |
 | `dPdz` | — | Mean (steady) spanwise pressure gradient |
+| `advection_scheme` | `0` | 0=skew-symmetric convective form, 1=pure central-difference convective form |
+| `flow_forcing_mode` | `0` | 0=prescribed `dPdx` (default), 1=constant mass flux (CMFR): `U` is shifted by a uniform constant each step so the volume-averaged bulk streamwise velocity hits `Ub_target` exactly (divergence-free, since the shift is spatially uniform); `dPdx` then tracks the equivalent forcing for diagnostics only. Requires `x_bc_type = 0` (periodic) and is incompatible with oscillatory forcing (`T_wave_x > 0`) — `Stop`s at startup otherwise |
+| `Ub_target` | `0.0` | Target bulk streamwise velocity [m/s] (`flow_forcing_mode = 1` only) |
 | `Ub_x` | `0.0` | Streamwise oscillatory velocity amplitude |
 | `Ub_z` | `0.0` | Spanwise oscillatory velocity amplitude |
 | `T_wave_x` | `0.0` | Wave period $T_x$ [s] for streamwise forcing; `0` = steady; $\omega_x = 2\pi/T_x$ derived internally |
@@ -185,6 +188,44 @@ on the neutral rough `z0` log law even under this mode. This is a known, documen
 scope limitation (see `wallmodel.f90`'s `compute_flat_wall_thermal_eqwm`), not an
 oversight: the momentum Robin coefficients are sampled at different index spaces
 (x-faces, z-faces) than this cell-centred pass.
+
+## `&UAV` *(optional — omit to disable)*
+
+An actuator disk with uniform loading, applying a purely vertical reaction force
+into `rhs_v`. The disk can be static or follow a prescribed path (Phase 1/2 -- no
+horizontal force component and no OpenACC offload yet; see
+`docs/UAV_ActuatorDisk_Design.md` for later phases: mean wind, ABL turbulence,
+tilted/cruise orientation).
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `uav_active` | `0` | 0=off, 1=on |
+| `uav_xc`, `uav_yc`, `uav_zc` | `0.0`, `0.0`, `0.0` | Fixed disk centre [m] (used when `uav_path_active = 0`) |
+| `uav_disk_radius` | `0.15` | Disk radius [m] |
+| `uav_n_r` | `15` | Number of radial marker bands |
+| `uav_n_theta` | `24` | Number of azimuthal marker sectors per band |
+| `uav_hover_thrust` | `0.0` | Disk thrust in this solver's kinematic convention, i.e. (physical thrust)/(fluid density) [m⁴ s⁻²] -- matches `dPdx`'s convention; there is no explicit density anywhere in the solver |
+| `uav_kernel_ncell` | `2` | Regularized-delta (Gaussian) kernel support radius, in grid cells, used to spread each marker's force onto the `V` grid |
+| `uav_path_active` | `0` | 0=static disk at `(uav_xc,uav_yc,uav_zc)`, 1=follow `uav_path_file` |
+| `uav_path_file` | `''` | Waypoint file (required when `uav_path_active = 1`): free-form text, blank/`#` lines skipped, data rows `t x y z` [s, m, m, m] sorted by strictly increasing `t`. The disk centre is cubic-Hermite (Catmull-Rom tangent) interpolated between waypoints and clamped to the first/last waypoint outside the file's time range. Every rank reads the file independently (same convention as `inflow_profile_file`). |
+| `uav_thrust_active` | `0` | 0=fixed thrust `uav_hover_thrust` for the whole run, 1=follow `uav_thrust_file` |
+| `uav_thrust_file` | `''` | Thrust schedule (required when `uav_thrust_active = 1`): same format/interpolation/clamping convention as `uav_path_file`, but rows are `t T` [s, m⁴ s⁻²] -- e.g. a takeoff surge above hover thrust, a reduced-thrust controlled descent, a landing flare, all independent of the path itself |
+
+Known simplifications: the disk stays horizontal (normal = `+y`) even while
+following a path -- correct for a vertical takeoff/climb/hover/descent, not yet
+for a tilted cruise segment; only the vertical (`rhs_v`) force is applied; and
+the kernel support is not wrapped across periodic x/z boundaries -- keep the
+disk at least `uav_kernel_ncell * max(dx,dz)` away from a periodic edge for its
+whole path. The Catmull-Rom tangent interpolation (shared by `uav_path_file`
+and `uav_thrust_file`) can under/overshoot by a few percent at a "flat-hold ->
+steep-change" transition in the waypoints -- see `docs/UAV_ActuatorDisk_
+Design.md` section 5 if a strictly monotonic profile matters for a given run.
+See `examples/uav_hover_disk` (static), `examples/uav_ground_effect`
+(static, IGE/OGE comparison), `examples/uav_path_takeoff` (path-following),
+`examples/uav_path_cross_rank` (path crossing an MPI rank boundary), and
+`examples/uav_wind_takeoff` (path-following under a mean crosswind) for
+working cases. `postProcessing/generate_UAVpath.py` renders a `uav_path_file`
+as a moving-disk ParaView animation.
 
 ## `&STATISTICS` *(optional — omit to disable)*
 
