@@ -23,6 +23,7 @@ here, then jump to whichever page matches what you're doing.
 | [[Numerics & Governing Equations\|Numerics]] | The discretisation, time integration, Poisson solver, SGS model, IBM, wall models, scalar transport, Reynolds stress budget, inflow/outflow BCs |
 | [[Examples\|Examples]] | Walkthroughs of the bundled example cases |
 | [[Pre- and Post-Processing Tools\|Tools]] | `GenSDF` mesh/SDF generator and the Python scripts in `postProcessing/` |
+| [[Decomposition Consistency\|Decomposition-Consistency]] | Layout/CPU/GPU consistency: what is guaranteed, the trace tools, and the fixes |
 | [[Code Structure\|Code-Structure]] | Repository layout and the role of each Fortran module |
 | [[Showcase Animations\|Animations]] | Scripts that render the README animations from validation-run snapshots |
 | [[References\|References]] | Published methods implemented in the solver |
@@ -35,7 +36,7 @@ here, then jump to whichever page matches what you're doing.
   2decomp&fft pencil transposes) Poisson solver.
 - **Parallelism** — [2decomp&fft](https://github.com/2decomp-fft/2decomp-fft) 2-D pencil
   MPI decomposition (auto-prefers a cheap 1-D z-slab split when the rank count allows);
-  optional single-GPU (OpenACC + cuFFT + cuSPARSE) build for `nprocs=1`.
+  optional multi-GPU (OpenACC + cuFFT + cuSPARSE) build.
 - **Physics** — DNS or Vreman-model LES, flat-wall/IBM log-law wall models, rough-wall
   ghost-cell IBM, oscillatory/pulsatile forcing, suspended-sediment transport, Boussinesq
   buoyancy (thermal stratification), periodic or inflow/outflow (synthetic-eddy-method)
