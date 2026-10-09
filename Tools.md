@@ -102,6 +102,7 @@ directly — read those instead of `--help` output to see idiomatic library usag
 | `dopamine_post.rsb` | Reynolds-stress budget statistics | `RSBStats` |
 | `dopamine_post.inflow` | SEM/ESEM inflow tooling: half-channel mirroring, donor-plane verification, inflow-optimization state | `mirror_half_channel`, `InflowDonor`/`check_donor`, `InflowOptState`/`read_inflow_opt` |
 | `dopamine_post.runlog` | Solver diagnostics parsed from a run's stdout log | `RunLog` |
+| `dopamine_post.vortex` | Q-criterion vortex identification and iso-surface movies | `q_criterion`, `q_volume_fraction`, `animate_q_isosurface` |
 
 A shared internal module, `dopamine_post._core`, holds the low-level helpers every other
 module builds on (Fortran-namelist parsing, `<prefix>.<step>` snapshot globbing, the
@@ -199,6 +200,15 @@ restart file.
 `RunLog.read(path).plot(variables=...)` extracts and plots solver diagnostics (mean/max
 velocity, divergence, convective/viscous CFL, `dt`) from a run's stdout log.
 
+### `dopamine_post.vortex`
+
+`q_criterion(snap)` returns $Q = \tfrac12(|\Omega|^2-|S|^2)$ on the cell centres of a
+`FieldSnapshot` (central differences on the stretched grid); `q_volume_fraction(snap, qval)`
+gives the volume fraction with $Q>$ `qval`. `animate_q_isosurface(series, "q.mp4", qval=5)`
+(CLI: `dopamine-post vortex animate`) renders the $Q$ iso-surface coloured by $|u|$ beside
+mid-span and cross-section $|u|$ slices. The movie needs VTK (`pip install dopamine-fdm-post[vortex]`),
+ffmpeg, and an X display (wrap in `xvfb-run` on a headless node).
+
 ### `dopamine_post.ibm_surface`
 
 `IBMSurface.read(path)` loads per-point IBM surface samples
@@ -207,3 +217,15 @@ velocity, divergence, convective/viscous CFL, `dt`) from a run's stdout log.
 position, normal, pressure, and pressure/viscous force per point (summing these
 reproduces the drag reported in `ibm_forces.csv`); `.to_vtp(out)` / `IBMSurface.to_pvd(
 glob_pattern, out)` convert one file or a whole time series for ParaView.
+
+
+## Two-phase VOF tools
+
+* **`tests/regression/vof_check.py`** — runs a `tests/regression/vof_*` case at one or two rank counts and checks `vof_diag.dat`:
+  volume drift, `C` in [0,1], the shape error of the reversal tests, agreement of selected columns between layouts
+  (`--np-b`, `--p-grid`, `--same-cols`, `--same-tol`), final-row limits (`--limit COL:MIN:MAX`), the largest value over the run
+  (`--rowmax`), and oscillation frequencies from zero crossings (`--freq COL:THEORY:TOL`). The ctest entries `vof_*` call it.
+* **`scripts/vof_figures.py`** — `breaker RUN OUT.png t1 t2 ...` draws liquid fraction and interface from the `vof_snap_*.dat`
+  slices (`vof_debug = 1`, `vof_snap_dt > 0`; per-rank files are merged).
+* **`vof_diag.dat`** — the named 30-column diagnostic file of the two-fluid solver (columns in
+  [[Two-Phase VOF § Running|Two-Phase-VOF#2-running-and-output]]); it is plain text and loads with `numpy.loadtxt(..., comments='#')`.

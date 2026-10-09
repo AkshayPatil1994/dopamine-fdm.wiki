@@ -342,20 +342,37 @@ walls) or `ibm_wall_model_flag = 1` (IBM surfaces).
 `flat_wall_model_flag` governs the $y$ walls always, and the $z$ walls too when
 `z_bc_type = 1` — mode 1 (smooth Reichardt EQWM) only; mode 2 (rough `z0`) is not yet
 extended to $z$ walls. At a $z$ wall the roles swap: $U$ and $V$ are the tangential
-components (each Robin-BC'd via the log-law, combined with a bilinearly-interpolated
-cross-term for the *other* tangential velocity, e.g. $V$ interpolated onto $U$'s grid
-point) and $W$ is wall-normal, staying exactly no-penetration — the direct $y$-wall
-analogue of §7.1 below, with $y \leftrightarrow z$ and $V \leftrightarrow W$.
+components (the log-law stress enters their $z$-edge viscous flux, see §7.1) and $W$ is wall-normal, staying exactly
+no-penetration — the direct $y$-wall analogue of §7.1 below, with $y \leftrightarrow z$ and $V \leftrightarrow W$.
 
-### 7.1 Robin ghost-cell BC
+### 7.1 Wall-stress boundary condition (flat walls)
 
-The wall-normal velocity gradient at the boundary is related to the local wall-shear
-stress through a Robin (slip-length) condition parameterised by $\alpha$:
+The log law gives the friction velocity $u_\tau$ from the first-cell tangential speed, and the modelled wall shear
+$\tau_w = u_\tau^2\,\mathbf{u}_t/|\mathbf{u}_t|$ (kinematic) replaces the molecular wall-edge flux of the viscous term in
+`compute_rhs_u` / `compute_rhs_w` (arrays `tau_x`, `tau_z`, set in `compute_flat_wall_eqwm`; at the $z$ walls `tau_zu`, `tau_zv` replace the $z$-edge flux of `compute_rhs_u` / `compute_rhs_v`, set in `compute_flat_wall_eqwm_z` on the ranks owning the wall). The ghost rows keep the no-slip
+mirror ($\alpha = 0$). An earlier version imposed the stress through a Robin slip length
+$\alpha = \nu u_\text{ref}/u_\tau^2 - \Delta y/2$; since $u^+ \le y^+$ this is never positive, so with the zero floor it was a plain no-slip
+wall whenever the first cell is at $y^+ \gtrsim 10$, and without the floor the ghost value is many times the interior one and corrupts
+the SGS gradient in the first cell. Free-slip walls take no stress. This applies to the $y$ walls (smooth and rough) and to the spanwise ($z$) walls of `z_bc_type = 1` (smooth only). Check: a uniform stream between two modelled walls decays as the
+integrated log law (`wm_stream`, `wm_stream_z`, `wm_stream_duct`), and a coarse channel ($Re_\tau = 395$, first cell at $y^+ \approx 25$) holds a mean wall stress equal to
+$dP/dx\,h$. The skew-symmetric convective form (`advection_scheme = 0`) is not momentum conserving on such a coarse near-wall grid (a
+spurious source of about 40 % of the wall stress was measured); use `advection_scheme = 1` for wall-modelled LES until that is resolved.
 
-$$U_\text{ghost} = \alpha_y\\,U_\text{interior} + (1-\alpha_y)\\,U_\text{wall}$$
+### 7.1b Wall stress on an immersed body (staircase IBM, `ibm_method = 1`)
 
-For no-slip ($\alpha_y = 0$) and free-slip ($\alpha_y = 1$) this reduces to the
-respective Dirichlet/Neumann limits.
+The ghost-cell IBM of §6 only rewrites the ghost velocities with a log-law mirror, so the stress it delivers is
+$(\nu+\nu_t)\,\partial u/\partial n$ through the viscous stencil. In near-1-D shear $\nu_t \approx 0$ there, and a flat plate under a uniform stream
+decays about 40 times too slowly. The staircase method (`ibm_method = 1`, and the two-fluid solver always) instead keeps the velocity
+exactly zero on the closed faces (a face is closed if either cell it joins has $\phi < 0$, so a one-cell wall blocks the flow), projects with a PCG on the masked operator (no flux through the body, divergence at
+round-off also next to it), and replaces the viscous flux through every edge between a fluid face and a closed face (`ibm_stress_update`,
+`ibm_stress.f90`) by the log-law wall shear $u_\tau^2\,\mathbf{u}_t/|\mathbf{u}_t|$. $u_\tau$ is solved at half a cell from the closed face from the
+tangential velocity of the fluid face; `ibm_z0` gives the per-object roughness. The stress of a staircase corner adds up over its faces. The
+staircase is first order in the geometry. Check: a flat plate under a uniform stream decays as the integrated log law (`ibm_stair_plate`).
+
+The loads written with `nsampling > 0` (`ibm_forces.csv`) use the same faces: pressure from the linear extrapolation of the two fluid cells normal
+to each closed face, and the viscous column is the wall stress the flow receives (`ibm_stair_forces`, `vof_compute_ibm_forces`), so the
+impulse of the load equals the momentum lost by the fluid (checked to 1% on the plate). The IBM-impulse columns are NaN for these methods.
+The load and the flow close the same faces (either neighbouring cell has $\phi < 0$).
 
 ### 7.2 Log-law Newton iteration
 
@@ -365,7 +382,7 @@ viscous-sublayer composite:
 $$u^+ = \begin{cases} y^+ & y^+ < 5 \\\\ \frac{1}{\kappa}\ln(y^+) + B & y^+ \geq 5 \end{cases}$$
 
 with $\kappa = 0.41$ and $B = 5.2$ (Prandtl–Kármán constants). The iteration uses up to
-20 Newton steps; $\alpha$ is then back-computed from $u_\tau$.
+20 Newton steps; the wall stress $u_\tau^2$ then follows directly.
 
 For IBM surfaces the reference velocity is the wall-tangential component of the velocity
 interpolated at the image-point location, projected onto the surface tangent plane.
@@ -382,9 +399,7 @@ u_\tau = \frac{\kappa\,u_\text{ref}}{\ln(y_\text{ref}/z_0)}$$
 Momentum ($z_0$, `z0_ylo`/`z0_yhi`) and thermal ($z_0^h$, `z0h_ylo`/`z0h_yhi`)
 roughness are independent inputs, matching real surfaces where the two transport
 mechanisms (bluff-body drag vs. molecular diffusion at the roughness elements) differ.
-The Robin coefficient $\alpha$ is still derived exactly as in §7.1/7.2 -- only the
-source of $u_\tau$ changes; $\alpha$ is a numerical device that makes the discrete
-ghost-to-first-cell flux reproduce $u_\tau^2$, independent of which log law produced it.
+The wall stress is applied exactly as in §7.1 -- only the source of $u_\tau$ changes.
 
 ### 7.4 Matching-height sampling
 
@@ -395,9 +410,7 @@ run, the literal first grid cell can violate this badly (e.g. $y_\text{ref}/z_0
 $u_\tau$ becomes extremely sensitive to noise in the sampled velocity). To avoid
 this, `flat_wall_model_flag = 2` resolves a **matching-height** grid index once at
 startup -- the nearest interior point whose distance to the wall clears
-$20\,z_0$ -- and samples $u_\tau$/$\theta_\tau$ there instead of at $j=2$. The Robin
-$\alpha$ itself still references the actual first interior cell, since that is what
-the ghost-cell extrapolation in §7.1 uses; only the log-law solve benefits from the
+$20\,z_0$ -- and samples $u_\tau$/$\theta_\tau$ there instead of at $j=2$. The stress direction still follows the first interior cell; only the log-law solve benefits from the
 better-conditioned sample point. A startup warning is printed if no grid point within
 the half-channel clears the ratio.
 
@@ -421,14 +434,19 @@ neutral limit, and an adiabatic wall (zero surface buoyancy flux, $L \to \infty$
 always neutral regardless of ambient stratification -- so `T_bc_* = 0` never needs
 this coupling.
 
-This stability correction feeds the thermal Robin coefficient only. The momentum
-coefficients ($\alpha_x$, $\alpha_z$) stay on the neutral rough log law of §7.3 even
-under `T_bc_* = 2` -- they are sampled at different index spaces (x-faces, z-faces)
-than this cell-centred MOST pass, so consistently stability-correcting them would
-need their own persisted $L$ state; this is a known, documented scope limitation
-rather than an oversight.
+The wall heat flux $u_\tau\theta_\tau$ at the matching height replaces the diffusive flux
+$\kappa\,\partial T/\partial y$ through the wall face of the first-cell temperature balance
+(as the stress does for momentum, §7.1), and the ghost row is zero-gradient. An earlier
+Robin slip-length form could floor to an isothermal wall and not apply the modelled flux.
+
+The stability correction also sets the momentum stress on the same walls: under `T_bc_* = 2` the
+wall stress uses $u_\tau = \kappa u/(\ln(y/z_0)-\psi_m(y/L))$ with the Obukhov length $L$ of the previous step
+(one-step lag; $L$ starts neutral). The x-face and z-face stresses read $L$ from the lower-index adjacent
+cell, without averaging.
 
 ### 7.6 IBM per-object roughness
+
+(Applies to the ghost-cell method, `ibm_method = 0`, and equally to the staircase stress of §7.1b through `ibm_stress.f90`, which calls the same rough solver.)
 
 IBM surfaces support a per-object momentum roughness length `ibm_z0(0:15)`, indexed
 by the solid ID field (`ibm_objid_file`). `ibm_z0(id) > 0` swaps the smooth Reichardt
@@ -672,3 +690,19 @@ Configured via `&INITIAL_CONDITIONS` — see
 > **Reference:** Reichardt, H. (1951). *Vollständige Darstellung der turbulenten
 > Geschwindigkeitsverteilung in glatten Leitungen*. Z. Angew. Math. Mech. 31(7), 208–219.
 > DOI: [10.1002/zamm.19510310704](https://doi.org/10.1002/zamm.19510310704)
+
+
+## 13. Two-phase flow (`vof_flow = 1`)
+
+With `vof_active = 1`, `vof_flow = 1` the solver advances a liquid fraction $C$ and solves the incompressible two-fluid equations
+in conservative one-fluid form,
+
+$$\frac{\partial \rho}{\partial t} + \nabla\!\cdot(\rho\mathbf{u}) = 0,\qquad
+\frac{\partial \rho\mathbf{u}}{\partial t} + \nabla\!\cdot(\rho\mathbf{u}\otimes\mathbf{u}) = -\nabla p + \rho\mathbf{g} + \nabla\!\cdot\!\big[\mu(\nabla\mathbf{u}+\nabla\mathbf{u}^T)\big] + \sigma\kappa\nabla C,\qquad \nabla\!\cdot\mathbf{u}=0,$$
+
+with $\rho = \rho_g + (\rho_l-\rho_g)C$. The interface is advected by direction-split PLIC sweeps with exact geometric fluxes; the momentum
+on every staggered control volume is advanced with the *same* mass fluxes (WENO5-Z face values, pseudo-time SSP-RK3 inside each
+sweep, refill-Courant blend to upwind), so density and momentum stay consistent at density ratios of 1000. The pressure equation
+$\nabla\!\cdot(\rho_f^{-1}\nabla p)=\nabla\!\cdot\mathbf{u}^*/\Delta t$ uses the geometric half-cell face density and is solved by PCG
+preconditioned with the constant-coefficient fast Poisson solver of §4. The single-phase solver of §§1–12 is untouched when
+`vof_active = 0`. Full description, validation and limits: [[Two-Phase VOF|Two-Phase-VOF]].
