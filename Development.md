@@ -122,7 +122,7 @@ lengths are not in the restart file), the UAV tilt model uses its own `uav_grav`
 
 ## Contributing
 
-License: AGPL-3.0-or-later, see [LICENSE](../LICENSE). Citation information is in the [README](../README.md#citing-this-solver) and [`CITATION.cff`](../CITATION.cff); the methods implemented are listed in [References](References.md).
+License: AGPL-3.0-or-later, see [LICENSE](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/LICENSE). Citation information is in the [README](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/README.md#citing-this-solver) and [`CITATION.cff`](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/CITATION.cff); the methods implemented are listed in [References](References).
 
 - If you spot a mistake anywhere in the docs (including this wiki), please open an issue
   on GitHub.

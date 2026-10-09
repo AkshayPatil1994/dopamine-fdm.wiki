@@ -101,11 +101,11 @@ Used when `x_bc_type=1`; omitted = `inflow_type=0`.
 | `inflow_recycle_shift_z` | `1` | At each wrap apply a random circular z-shift (avoids a phase-locked periodic mode). Needs `inflow_recycle_loop=1`. |
 | `inflow_recycle_seed` | `12345` | Seed of that shift (restart-safe). |
 
-Producing a donor slice: in the donor run set in `&STATISTICS` `n_slices=1, slice_dir(1)='x', slice_pos(1)=<x>, slice_comps(1)='UVW', slice_fileout(1)='fields/recycle_slice'`. The slice holds cell-centre values, so V and W are imposed slightly off their staggered faces. If `boussinesq_flag` or `sediment_flag` is on, `slice_comps` must also contain `T` / `C` or the run aborts (`T` otherwise falls back to `inflow_temperature_file` / `T_ref`; `C` to `C_ref`). The `sem_*` settings are unused for type 2. Details: [Numerics §11](Numerics.md#11-streamwise-inflowoutflow-bc-x_bc_type--1).
+Producing a donor slice: in the donor run set in `&STATISTICS` `n_slices=1, slice_dir(1)='x', slice_pos(1)=<x>, slice_comps(1)='UVW', slice_fileout(1)='fields/recycle_slice'`. The slice holds cell-centre values, so V and W are imposed slightly off their staggered faces. If `boussinesq_flag` or `sediment_flag` is on, `slice_comps` must also contain `T` / `C` or the run aborts (`T` otherwise falls back to `inflow_temperature_file` / `T_ref`; `C` to `C_ref`). The `sem_*` settings are unused for type 2. Details: [Numerics §11](Numerics#11-streamwise-inflowoutflow-bc-x_bc_type--1).
 
 ## INFLOW_OPT
 
-Optional, with `inflow_type=1`: tunes the inflow v′² and w′² profiles (Lamberti et al. 2018) so the statistics at a downstream station match the target. Phases: baseline measurement, doubled-v′²/w′² measurement, one secant correction, verification (reverts to the baseline if the correction is worse). Method and rationale: [Numerics §11.3](Numerics.md#113-inflow-reynolds-stress-optimisation-inflow_opt).
+Optional, with `inflow_type=1`: tunes the inflow v′² and w′² profiles (Lamberti et al. 2018) so the statistics at a downstream station match the target. Phases: baseline measurement, doubled-v′²/w′² measurement, one secant correction, verification (reverts to the baseline if the correction is worse). Method and rationale: [Numerics §11.3](Numerics#113-inflow-reynolds-stress-optimisation-inflow_opt).
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -122,7 +122,7 @@ Optional, with `inflow_type=1`: tunes the inflow v′² and w′² profiles (Lam
 
 ## IBM
 
-Ghost-cell or staircase immersed boundaries from a precomputed signed-distance field (generate it with [GenSDF](Tools.md#gensdf)). Omit the group if there is no body.
+Ghost-cell or staircase immersed boundaries from a precomputed signed-distance field (generate it with [GenSDF](Tools#gensdf)). Omit the group if there is no body.
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -221,7 +221,7 @@ Example: `n_slices=1, slice_freq=50, slice_dir(1)='z', slice_pos(1)=0.5, slice_c
 
 ## UAV
 
-Actuator disk whose thrust is spread as a reaction force over `rhs_u/v/w`. Omit to disable. Working cases: `examples/uav_*` ([Examples](Examples.md#uav-actuator-disk-examplesuav_)).
+Actuator disk whose thrust is spread as a reaction force over `rhs_u/v/w`. Omit to disable. Working cases: `examples/uav_*` ([Examples](Examples#uav-actuator-disk-examplesuav_)).
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -243,7 +243,7 @@ All ranks read the path and thrust files independently (`#` and blank lines skip
 
 ## PARTICLES
 
-Lagrangian point particles ([particles.f90](../src/particles.f90)). Omit to disable. Not supported with `vof_flow=1`.
+Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/src/particles.f90)). Omit to disable. Not supported with `vof_flow=1`.
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -272,7 +272,7 @@ Lagrangian point particles ([particles.f90](../src/particles.f90)). Omit to disa
 
 ## VOF
 
-Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, limits: [Two-Phase VOF](Two-Phase-VOF.md). With `vof_active=0` none of it runs.
+Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, limits: [Two-Phase VOF](Two-Phase-VOF). With `vof_active=0` none of it runs.
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -317,7 +317,7 @@ Not supported with `vof_flow=1` (aborts): sediment, Boussinesq, particles, UAV, 
 
 ## WAVES
 
-Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flow=1`, `x_bc_type=1`, `inflow_type=3` ([details](Two-Phase-VOF.md#17-waves-inlet-and-relaxation-zones)).
+Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flow=1`, `x_bc_type=1`, `inflow_type=3` ([details](Two-Phase-VOF#17-waves-inlet-and-relaxation-zones)).
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
@@ -380,4 +380,4 @@ Rij = load_rsb("stats/rsb", "Rij", 6, 1, 128, 1)   # rsb_hom_dir='x,z'
 # Rij[0, 0, :, 0, -1] is the final-sample R_11 profile
 ```
 
-`dopamine_post.rsb.RSBStats` (or `dopamine-post rsb plot`) reads these files: see [Tools](Tools.md#dopamine_postrsb). Theory: [Numerics §9](Numerics.md#9-reynolds-stress-budget).
+`dopamine_post.rsb.RSBStats` (or `dopamine-post rsb plot`) reads these files: see [Tools](Tools#dopamine_postrsb). Theory: [Numerics §9](Numerics#9-reynolds-stress-budget).

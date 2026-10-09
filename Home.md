@@ -11,13 +11,13 @@ A parallel finite-difference solver for the 3-D incompressible Navier–Stokes e
 
 | I want to… | Go to |
 |---|---|
-| build and run the solver | [Installation](Installation.md) |
-| set up a case | [Input Parameters](Input-Parameters.md) and the [bundled Examples](Examples.md) |
-| understand the equations and discretisation | [Numerics](Numerics.md) |
-| simulate waves or an air–water interface | [Two-Phase VOF](Two-Phase-VOF.md) |
-| make a mesh or signed-distance field, or post-process | [Tools](Tools.md) |
-| modify the code or run the consistency checks | [Development](Development.md) |
-| see which published methods are implemented | [References](References.md) |
+| build and run the solver | [Installation](Installation) |
+| set up a case | [Input Parameters](Input-Parameters) and the [bundled Examples](Examples) |
+| understand the equations and discretisation | [Numerics](Numerics) |
+| simulate waves or an air–water interface | [Two-Phase VOF](Two-Phase-VOF) |
+| make a mesh or signed-distance field, or post-process | [Tools](Tools) |
+| modify the code or run the consistency checks | [Development](Development) |
+| see which published methods are implemented | [References](References) |
 
 ## At a glance
 
@@ -38,7 +38,7 @@ mkdir -p fields restart stats
 mpirun -np 4 ./build/dopamine        # reads ./input_parameters
 ```
 
-Details, GPU builds and the regression suite: [Installation](Installation.md).
+Details, GPU builds and the regression suite: [Installation](Installation).
 
 ## Source, license, citation
 

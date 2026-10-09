@@ -1,10 +1,10 @@
-**[dopamine-fdm](Home.md)**
+**[dopamine-fdm](Home)**
 
-- [Installation](Installation.md)
-- [Input Parameters](Input-Parameters.md)
-- [Numerics](Numerics.md)
-- [Two-Phase VOF](Two-Phase-VOF.md)
-- [Examples](Examples.md)
-- [Tools](Tools.md)
-- [Development](Development.md)
-- [References](References.md)
+- [Installation](Installation)
+- [Input Parameters](Input-Parameters)
+- [Numerics](Numerics)
+- [Two-Phase VOF](Two-Phase-VOF)
+- [Examples](Examples)
+- [Tools](Tools)
+- [Development](Development)
+- [References](References)

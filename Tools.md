@@ -1,12 +1,12 @@
 # Pre- and Post-Processing Tools
 
-[← Home](Home.md)
+[← Home](Home)
 
 ## GenSDF
 
 `preProcessing/GenSDF/` is a standalone MPI-Fortran signed-distance-field (SDF)
 generator used to build the cell-centre SDF the solver's IBM reads via `ibm_sdf_file`
-(`&IBM` namelist — see [Input Parameters](Input-Parameters.md#ibm)). The solver
+(`&IBM` namelist — see [Input Parameters](Input-Parameters#ibm)). The solver
 no longer accepts a face-point mask input (`Umask_in`) — `GenSDF` is the only supported
 way to produce an IBM geometry.
 
@@ -25,7 +25,7 @@ non-uniform $z$ grid, whether to use the fast-sweep algorithm (narrow-band, fast
 brute-force, narrow-band width, the solver's wall-normal axis (2=y-vertical,
 3=z-vertical), and whether to emit face-staggered SDFs in addition to the cell-centre
 one. See `examples/dns_ibm_wavyWall/geo/parameters.in` for a worked configuration
-matching that example ([Examples § dns_ibm_wavyWall](Examples.md#dns_ibm_wavywall)).
+matching that example ([Examples § dns_ibm_wavyWall](Examples#dns_ibm_wavywall)).
 
 **Stretched grids.** GenSDF reads the solver's `fields/geometry.out` and `fields/grid.out`
 (copy them into `data/`) and treats the wall-normal axis as non-uniform when the
@@ -51,7 +51,7 @@ in `parameters.in`, face-staggered SDFs (`sdfu`, `sdfv`, `sdfw`) are written alo
 `sdfp`.
 
 > **Reference (fast-sweep):** Zhao, H., Osher, S. & Fedkiw, R. (2001/2005); Tsai, Y.-H.R.
-> (2002) — see [Numerics § IBM](Numerics.md#6-immersed-boundary-method-ibm).
+> (2002) — see [Numerics § IBM](Numerics#6-immersed-boundary-method-ibm).
 
 ## `postProcessing/` — the `dopamine_post` library
 
@@ -149,7 +149,7 @@ field/slice/particle series opened alongside it. `drone_animation(tilt=True)` ad
 replays `uav_disk_state`'s auto-tilt low-pass filter (only meaningful with
 `uav_tilt_active=1`).
 
-> **Reference (fast-sweep / cubic Hermite):** see [Numerics](Numerics.md) for the UAV
+> **Reference (fast-sweep / cubic Hermite):** see [Numerics](Numerics) for the UAV
 > actuator-disk model.
 
 ### `dopamine_post.fields`
@@ -171,7 +171,7 @@ via the same zero-copy byte-seek approach as `dopamine_post.particles`.
 
 `LineProbe`/`SliceProbe` load 1-D line-probe and 2-D slice-probe output (`<base>.bin` +
 `<base>_meta.txt`, written by the solver's probe module — see
-[Input Parameters § STATISTICS](Input-Parameters.md#statistics));
+[Input Parameters § STATISTICS](Input-Parameters#statistics));
 `SliceProbe.write_xmf(...)` is the former `generate_slice_xmf.py`, reading exact write
 times from `<base>_times.bin` when present (`--dt`/`--t0` remain a fallback for when it's
 missing — line probes don't write one).
@@ -213,7 +213,7 @@ ffmpeg, and an X display (wrap in `xvfb-run` on a headless node).
 
 `IBMSurface.read(path)` loads per-point IBM surface samples
 (`ibm_surface/surface.<step>.bin`, see
-[Input Parameters § IBM](Input-Parameters.md#ibm), `ibm_surface_nsampling`):
+[Input Parameters § IBM](Input-Parameters#ibm), `ibm_surface_nsampling`):
 position, normal, pressure, and pressure/viscous force per point (summing these
 reproduces the drag reported in `ibm_forces.csv`); `.to_vtp(out)` / `IBMSurface.to_pvd(
 glob_pattern, out)` convert one file or a whole time series for ParaView.
@@ -228,7 +228,7 @@ glob_pattern, out)` convert one file or a whole time series for ParaView.
 * **`scripts/vof_figures.py`** — `breaker RUN OUT.png t1 t2 ...` draws liquid fraction and interface from the `vof_snap_*.dat`
   slices (`vof_debug = 1`, `vof_snap_dt > 0`; per-rank files are merged).
 * **`vof_diag.dat`** — the named 30-column diagnostic file of the two-fluid solver (columns in
-  [Two-Phase VOF § Running](Two-Phase-VOF.md#2-running-and-output)); it is plain text and loads with `numpy.loadtxt(..., comments='#')`.
+  [Two-Phase VOF § Running](Two-Phase-VOF#2-running-and-output)); it is plain text and loads with `numpy.loadtxt(..., comments='#')`.
 
 ## dopamine-ESEM (precomputed SEM inflow)
 
