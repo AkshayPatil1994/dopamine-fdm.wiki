@@ -297,12 +297,14 @@ Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, lim
 | `vof_mom_scheme` | `6` | Momentum face value: `0` central, `1` upwind, `2` Koren, `4` QUICK, `5` central 4th order, `6` WENO5-Z. |
 | `vof_mom_cm0, vof_mom_cm1` | `2e-3`, `1e-2` | Refill-Courant range over which the face value blends from high order to upwind. |
 | `vof_geo_density` | `1` | `1` face density from the reconstructed planes (hydrostatically exact); `0` arithmetic mean. |
-| `vof_rk_mom` | `1` | `1` pseudo-time SSP-RK3 with frozen mass fluxes (auto 0 above density ratio 2000); `0` forward Euler. |
+| `vof_inertia` | `0` | `1` pressure operator and forces act on the transported (arithmetic) control-volume mass, weight and stresses stay geometric; stops the gas-current runaway at breaking waves, costs a little frequency accuracy (capillary wave −0.46 → −0.84 %). |
+| `vof_rk_mom` | `1` | `1` pseudo-time SSP-RK3 with frozen mass fluxes (auto 0 above density ratio 2000); `2` pseudo-time SSP-RK2 (two tendency evaluations instead of three); `0` forward Euler. |
 | `vof_rk_nth` | `0` | RK3 pseudo-time segments (`0` = 1). |
 | `vof_nsub, vof_co_sub` | `0`, `0.12` | Advection sub-steps; `0` picks them so the sub-step Courant number stays below `vof_co_sub` (0.03 for Euler). |
 | `vof_freeze_ut` | `1` | Project the transporting velocity once per half-step. |
 | `vof_pcg_iters, vof_pcg_tol` | `30`, `0.2` | Force-stage pressure PCG: iteration cap and relative residual (`0` = always the cap). |
 | `vof_adv_iters, vof_adv_tol` | `3`, `1e-8` | Projection after each advection half-step. |
+| `vof_tr_floor` | `1e-14` | Stopping floor of the transporting-velocity projection (with an immersed body), as a fraction of the largest velocity. `1e-12` saves ~15% of the PCG iterations; the liquid volume then drifts at ~1e-14 instead of ~1e-16. |
 | `vof_div_tol` | `0.0` | `>0`: stop every pressure solve once `dt·max\|div u\|` is below this. |
 | `vof_layered_precond` | `0` | `1` row-mean-density PCG preconditioner (CPU, y walls). |
 | `vof_cfl_max` | `0.4` | Courant limit of the advection step. |
