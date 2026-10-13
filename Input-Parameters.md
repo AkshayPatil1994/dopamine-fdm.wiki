@@ -23,7 +23,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `grid_type` | `1` | Wall-normal (y) grid: 1 uniform; 2 tanh, fine at both walls; 3 tanh, fine at bottom; 4 tanh, fine at top; 5 uniform sublayer `[0,ks]` (`nks` cells, set in `&IBM`) then tanh fine at the interface and the top wall; 6 same, coarse at the top; 7 same, coarse at the interface and fine at the top. |
 | `alpha_grid` | `1.0` | Stretching strength for `grid_type` 2–7 (larger = stronger clustering). Ignored for type 1. |
 | `alpha_grid_z` | `0.0` | Spanwise stretching: `0` uniform, `>0` symmetric tanh clustering at both z walls. Needs `z_bc_type=1` (aborts with periodic z). |
-| `p_row, p_col` | `0, 0` | MPI pencil grid (`p_row` splits x, `p_col` splits z, y always local; product = rank count). `0,0` = automatic: pure z-slab if every rank keeps ≥2 z-cells, otherwise the factor pair closest to the x:z aspect ratio. With `y_bc_type=1` and `z_bc_type=1` (duct) auto forces `p_row=nprocs, p_col=1`; an explicit `p_col>1` there aborts. |
+| `p_row, p_col` | `0, 0` | MPI pencil grid (`p_row` splits x, `p_col` splits z, y always local; product = rank count). `0,0` = automatic: pure z-slab if every rank keeps ≥2 z-cells, otherwise the factor pair closest to the x:z aspect ratio. With `y_bc_type=1` and `z_bc_type=1` (duct) auto forces `p_row=nprocs, p_col=1`; an explicit `p_col>1` there aborts.  With the multigrid preconditioner (`pcg_precond=1`), keep at least ~12 cells per rank in z: a thin z extent per rank stops the coarsening in z early and roughly doubles the PCG iterations (tk94 flume 976×81×14 on 8 ranks: `p_row=8, p_col=1` is 1.5× faster than the automatic 4×2). |
 
 ## PHYSICS
 
@@ -60,6 +60,8 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `cfl_safety` | `0.9` | Safety factor on the `dt` update (adaptive). |
 | `dt_min, dt_max` | `1e-10`, `1e10` | Bounds on `dt` (adaptive). |
 | `pcg_precond` | `-1` | Preconditioner of the masked / variable-density PCG (`ibm_method=1`, `vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0; 0 for `vof_flow≥1` on GPU). GPU: `ibm_method=1` needs 1; `vof_flow≥1` cannot use 1. |
+| `mg_cycle` | `2` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; 3–6× fewer PCG iterations for ~15 % more work per cycle), `3` three visits. |
+| `mg_smooth_deg` | `4` | Degree of the Chebyshev smoother of the multigrid on every level but the coarsest. |
 
 ## BOUNDARY_CONDITIONS
 
@@ -151,6 +153,8 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 | `restart` | `0` | `1` hot-start from `filein`. |
 | `nstep_init` | `0` | Starting step number for a restart. |
 | `t_start` | `-1.0` | Restart time [s]; `-1` uses `nstep_init·dt`. Needed with `cfl_adaptive=1`. |
+
+On `restart=1` the time-series outputs are continued, not rewritten: `vof_diag.dat`, `vof_gauges.dat` and `ibm_forces.csv` lose the rows later than the restart time and are appended to (one header), and the line/slice probe files (`n_lines`, `n_slices`) keep their first `nstep_init/line_freq` (`/slice_freq`) records and are appended to. The step counter restarts at 0, so the probe interval counts from the first step of the restarted run; `nstep_init` must be the step of the snapshot (the number in its file name) and, for the probe records, the earlier run must have started at step 0.
 | `scalar_restart` | `1` | `1` read C from the restart file; `0` re-initialise C even when `restart=1` (file has no scalar block). |
 
 ## IO
@@ -217,7 +221,7 @@ Reynolds-stress budget and probes. Omit to disable.
 | `line_pos1(n), line_pos2(n)` | `0.0` | Transverse coordinates: x-line (y, z); y-line (x, z); z-line (x, y). |
 | `line_start(n), line_end(n)` | `0.0`, `1e30` | Extent along the line (default full). |
 | `line_comps(n)` | `'UVW'` | Components, as for slices. |
-| `line_fileout(n)` | `'line'` | Base path; `.bin` appends `(ncomp,npts)` float64 per output, plus `_meta.txt`. |
+| `line_fileout(n)` | `'line'` | Base path; `.bin` appends `(ncomp,npts)` float64 per output, plus `_meta.txt`. On `restart=1` the files keep their first `nstep_init/line_freq` records and are appended to (`slice_*` likewise). |
 
 Example: `n_slices=1, slice_freq=50, slice_dir(1)='z', slice_pos(1)=0.5, slice_comps(1)='UVW', slice_fileout(1)='slices/z05'`.
 
