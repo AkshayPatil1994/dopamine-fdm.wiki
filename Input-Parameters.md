@@ -29,7 +29,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
-| `nu` | required | Kinematic viscosity [m²/s]. With `vof_flow=1` the larger of `vof_nu_l/g` replaces it for the viscous CFL limit. |
+| `nu` | required | Kinematic viscosity [m²/s]. With `vof_flow=1` it is not used (the echo says so): the two-fluid viscosities `vof_nu_l/g` apply, and the larger of them enters the viscous CFL limit. |
 | `dPdx, dPdz` | required | Mean streamwise / spanwise pressure gradient (kinematic, m/s²) that drives the flow. `dPdx` is ignored if `flow_forcing_mode=1`; `dPdx` also sets `u_tau` for `ic_type` 1 and 4. |
 | `flow_forcing_mode` | `0` | `0` drive with `dPdx`/`dPdz`; `1` constant mass flux: a uniform shift of U each step holds the bulk velocity at `Ub_target` (needs `x_bc_type=0`, no `T_wave_x`; aborts otherwise). `dPdx` then only reports the equivalent forcing. |
 | `Ub_target` | `0.0` | Target bulk streamwise velocity [m/s] for `flow_forcing_mode=1`. |
@@ -59,8 +59,8 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `cfl_target` | `0.5` | Target CFL (adaptive). |
 | `cfl_safety` | `0.9` | Safety factor on the `dt` update (adaptive). |
 | `dt_min, dt_max` | `1e-10`, `1e10` | Bounds on `dt` (adaptive). |
-| `pcg_precond` | `-1` | Preconditioner of the masked / variable-density PCG (`ibm_method=1`, `vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0; 0 for `vof_flow≥1` on GPU). GPU: `ibm_method=1` needs 1; `vof_flow≥1` cannot use 1. |
-| `mg_cycle` | `2` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; 3–6× fewer PCG iterations for ~15 % more work per cycle), `3` three visits. |
+| `pcg_precond` | `-1` | Preconditioner of the masked / variable-density PCG (`ibm_method=1`, `vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0). GPU: `ibm_method=1` and `vof_flow≥1` need 1. |
+| `mg_cycle` | `-1` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; 3–6× fewer PCG iterations for ~15 % more work per cycle), `3` three visits, `-1` automatic (W on CPU builds, V on GPU builds, where the W cycle's many tiny coarse-level kernels are launch-bound: 6× slower on a 0.9 M-cell wave flume). |
 | `mg_smooth_deg` | `4` | Degree of the Chebyshev smoother of the multigrid on every level but the coarsest. |
 
 ## BOUNDARY_CONDITIONS
@@ -249,12 +249,12 @@ All ranks read the path and thrust files independently (`#` and blank lines skip
 
 ## PARTICLES
 
-Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/src/particles.f90)). Omit to disable. Not supported with `vof_flow=1`.
+Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/src/particles.f90)). Omit to disable. With `vof_flow=1` the particles are liquid-only: they must be seeded below the free surface and are reflected when a step would take them into the gas.
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `particles_active` | `0` | `1` enable. |
-| `n_particles_init` | `0` | Particles seeded at start. |
+| `n_particles_init` | `0` | Particles seeded at start. Setting it above 0 with `particles_active=0` prints a warning (the particles are disabled). |
 | `particle_seed_xmin, particle_seed_ymin, particle_seed_zmin` | `0.0` | Lower bound of the seeding box [m]. |
 | `particle_seed_xmax, particle_seed_ymax, particle_seed_zmax` | `-1` | Upper bound; `<0` = full domain. |
 | `particle_seed_seed` | `987654` | RNG seed. |
@@ -321,7 +321,7 @@ Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, lim
 | `vof_debug` | `0` | `1` write `vof_dev/prof/front/vmax.dat`. |
 | `vof_snap_dt` | `0.0` | With `vof_debug=1`: interval of mid-plane slices `vof_snap_NNNN.dat` of C, u, v. |
 
-Not supported with `vof_flow=1` (aborts): sediment, Boussinesq, particles, UAV, rotation; host-only (a GPU build aborts in `vof_init`). `dPdx` / `Ub_target` forcing is not applied; only periodic z. The ghost-cell IBM (`ibm_input_mode=1`) is supported.
+Not supported with `vof_flow=1` (aborts): UAV, rotation, SEM / recycled inflow. Sediment, Boussinesq temperature and particles are supported (see [Two-Phase-VOF](Two-Phase-VOF) 1.8; `grav` must equal `vof_grav` with Boussinesq or inertial particles, `particle_rho_f` must equal `vof_rho_l`); on the GPU the scalars run on the device, and the particles on the host with a per-step copy of U, V, W and the liquid fraction. `dPdx` / `Ub_target` forcing is not applied; only periodic z. The ghost-cell IBM (`ibm_input_mode=1`) is supported.
 
 ## WAVES
 
@@ -330,7 +330,7 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `wave_type` | `0` | `0` off; `1` linear; `2` Rienecker–Fenton stream function; `3` JONSWAP. |
-| `wave_height, wave_period, wave_phase` | `0`, `1`, `0` | Types 1–2. |
+| `wave_height, wave_period, wave_phase` | `0`, `1`, `0` | Types 1–2. A warning is printed if `wave_height` (or `wave_Hs`) is set with `wave_type=0`. |
 | `wave_sf_n` | `16` | Fourier order (type 2). |
 | `wave_current_mode` | `1` | `1` zero mean volume flux (closed flume); `2` zero mean Eulerian velocity. |
 | `wave_Hs, wave_Tp, wave_gamma` | `0`, `1`, `3.3` | JONSWAP significant height, peak period, peak enhancement. |
