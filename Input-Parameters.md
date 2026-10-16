@@ -19,7 +19,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `nx, ny, nz` | required | Face points per direction (interior cells = n−1). |
-| `Lx, Ly, Lz` | required | Domain lengths [m]. |
+| `Lx, Ly, Lz` | `1.0` | Domain lengths [m] (set them; the default is only a placeholder). |
 | `grid_type` | `1` | Wall-normal (y) grid: 1 uniform; 2 tanh, fine at both walls; 3 tanh, fine at bottom; 4 tanh, fine at top; 5 uniform sublayer `[0,ks]` (`nks` cells, set in `&IBM`) then tanh fine at the interface and the top wall; 6 same, coarse at the top; 7 same, coarse at the interface and fine at the top. |
 | `alpha_grid` | `1.0` | Stretching strength for `grid_type` 2–7 (larger = stronger clustering). Ignored for type 1. |
 | `alpha_grid_z` | `0.0` | Spanwise stretching: `0` uniform, `>0` symmetric tanh clustering at both z walls. Needs `z_bc_type=1` (aborts with periodic z). |
@@ -30,8 +30,8 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `nu` | required | Kinematic viscosity [m²/s]. With `vof_flow=1` it is not used (the echo says so): the two-fluid viscosities `vof_nu_l/g` apply, and the larger of them enters the viscous CFL limit. |
-| `dPdx, dPdz` | required | Mean streamwise / spanwise pressure gradient (kinematic, m/s²) that drives the flow. `dPdx` is ignored if `flow_forcing_mode=1`; `dPdx` also sets `u_tau` for `ic_type` 1 and 4. |
-| `flow_forcing_mode` | `0` | `0` drive with `dPdx`/`dPdz`; `1` constant mass flux: a uniform shift of U each step holds the bulk velocity at `Ub_target` (needs `x_bc_type=0`, no `T_wave_x`; aborts otherwise). `dPdx` then only reports the equivalent forcing. |
+| `dPdx, dPdz` | `0.0` | Mean streamwise / spanwise pressure gradient (kinematic, m/s²) that drives the flow. `dPdx` is ignored if `flow_forcing_mode=1`; `dPdx` also sets `u_tau` for `ic_type` 1 and 4. |
+| `flow_forcing_mode` | `0` | `0` drive with `dPdx`/`dPdz`; `1` constant mass flux: a uniform shift of U each step holds the bulk velocity at `Ub_target` (needs `x_bc_type=0`, no `T_wave_x`; aborts otherwise). |
 | `Ub_target` | `0.0` | Target bulk streamwise velocity [m/s] for `flow_forcing_mode=1`. |
 | `Ub_x, Ub_z` | `0.0` | Amplitude of oscillatory (wave) forcing: `dP/dx(t) = dPdx + Ub_x·ω_x·cos(ω_x t + φ_x)` (same in z). |
 | `T_wave_x, T_wave_z` | `0.0` | Oscillation period [s]; `0` = steady. ω = 2π/T. |
@@ -41,7 +41,11 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `flat_wall_model_flag` | `0` | Wall model on flat y walls (and on z walls if `z_bc_type=1`): `0` no-slip DNS, `1` smooth log-law EQWM, `2` rough-z0 EQWM (y walls only; aborts with z walls). |
 | `z0_ylo, z0_yhi` | `0.0` | Momentum roughness length [m] of the bottom / top wall; mode 2 only, must be `>0` on every no-slip wall (aborts otherwise). |
 | `z0h_ylo, z0h_yhi` | `0.0` | Thermal roughness length [m]; only for `T_bc_bot/top=2`. |
-| `advection_scheme` | `0` | `0` skew-symmetric (energy-conserving, less ringing at sharp IBM gradients; recommended), `1` pure divergence-form central. |
+| `advection_scheme` | `0` | `0` skew-symmetric (energy-conserving, less ringing at sharp IBM gradients; recommended), `1` pure divergence-form central, `2` skew-symmetric plus upwind-biased dissipation of order `adv_order` (see Numerics, convective term; damps grid-scale ringing at sharp bodies; single phase only). |
+| `adv_order` | `3` | `advection_scheme=2`: order of the upwind-biased dissipation, `3` or `5` (5 damps only the highest wavenumbers; needs 3 halo planes). |
+| `adv_beta0` | `0.05` | `advection_scheme=2`: background coefficient β (0 = none, 1 = the dissipation of UP3/UP5 on top of the 2nd-order central scheme; the formal order stays 2); resolved scales change by O(β (kΔx)^order). Wall-modelled channel LES (Re_τ 395, 66³, order 5): β₀ = 0.05 keeps U⁺ within 0.7 % and the stresses within the scatter of the skew-symmetric run, β₀ = 0.1 shifts U⁺ by 1.4 % and u′u′ by 6 %, β₀ = 0.2 by 2.2 %/6 %: keep β₀ ≤ 0.05 and let `adv_beta_ibm` do the work near bodies. |
+| `adv_beta_ibm` | `1.0` | `advection_scheme=2`: β within `adv_band` cells of a solid cell (needs an immersed body). |
+| `adv_band` | `2` | `advection_scheme=2`: width of the near-body band in cells (0..8). |
 | `rotation_active` | `0` | `1` rigid-body rotation about x (Coriolis + centrifugal in the v/w equations); the axis is fixed at the centreline (Ly/2, Lz/2). |
 | `Omega_x` | `0.0` | Rotation rate [rad/s], right-handed about +x (y turning towards z). |
 
@@ -59,7 +63,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `cfl_target` | `0.5` | Target CFL (adaptive). |
 | `cfl_safety` | `0.9` | Safety factor on the `dt` update (adaptive). |
 | `dt_min, dt_max` | `1e-10`, `1e10` | Bounds on `dt` (adaptive). |
-| `pcg_precond` | `-1` | Preconditioner of the masked / variable-density PCG (`ibm_method=1`, `vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0). GPU: `ibm_method=1` and `vof_flow≥1` need 1. |
+| `pcg_precond` | `-1` | Preconditioner of the variable-density PCG of the two-fluid solver (`vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0). GPU: `vof_flow≥1` needs 1. |
 | `mg_cycle` | `-1` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; 3–6× fewer PCG iterations for ~15 % more work per cycle), `3` three visits, `-1` automatic (W on CPU builds, V on GPU builds, where the W cycle's many tiny coarse-level kernels are launch-bound: 6× slower on a 0.9 M-cell wave flume). |
 | `mg_smooth_deg` | `4` | Degree of the Chebyshev smoother of the multigrid on every level but the coarsest. |
 
@@ -129,9 +133,8 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `ibm_input_mode` | `0` | `0` no body; `1` read the cell-centre SDF `ibm_sdf_file` (solid where `phi<0`). |
-| `ibm_method` | `0` | `0` ghost-cell (image-point mirror; resolve walls with ≥2 cells); `1` staircase (zero velocity in solid, masked PCG projection keeping closed faces at zero flux, log-law stress as viscous flux with `ibm_wall_model_flag=1`; needs `ibm_input_mode≥1`, GPU needs `pcg_precond=1`; not for `vof_flow=1`, which always uses the staircase stress). |
-| `ibm_pcg_tol` | `1e-8` | Relative PCG residual of the masked projection of `ibm_method=1` (the divergence left after the projection is of this order relative to its pre-projection value; `1e-13` reaches round-off at about 1.3× the cost). |
-| `ibm_projection` | `0` | Projection of `ibm_method=1`: `0` masked PCG (closed faces at exactly zero flux, divergence-free to `ibm_pcg_tol`); `1` fast whole-box Poisson solve that ignores the body, after which the closed faces are zeroed (as in direct-forcing/ghost-cell codes). `1` is 3–4× cheaper per run on the cases tested but is not divergence-free next to the body (see [Numerics §6.4](Numerics#64-staircase-method-ibm_method--1)). Not available with `vof_flow=1`. |
+| `ibm_method` | `0` | `0` ghost-cell (image-point mirror; resolve walls with ≥2 cells); `1` staircase (zero velocity in solid, fast whole-box projection with the closed faces zeroed, log-law stress as viscous flux with `ibm_wall_model_flag=1`; needs `ibm_input_mode≥1`; not for `vof_flow=1`, which always uses the staircase stress). |
+| `ibm_pressure` | `0` | Pressure treatment of the fast whole-box projection (`ibm_method=0` or `1`). `0` pressure-free predictor: the solve removes the whole pressure gradient and the faces of the body are zeroed again afterwards, discarding the pressure-gradient flux across them (cells next to the body end up with divergence of order 1 s⁻¹ and the velocity next to sharp or thin geometry can grow without bound). `1` incremental: the predictor carries −∇ of the last stage pressure, so the solve only supplies the increment and the discarded flux is the increment's. `2` as `1`, and the body faces also keep the flux of the solve, so the fluid cells stay divergence-free to round-off (staircase `ibm_method=1` only). **Recommended for urban/rough-terrain LES: `ibm_method=1, ibm_pressure=2`.** `ibm_method=0` does not profit (its ghost values are rewritten after the solve). Costs one extra array and a gradient per stage, no extra Poisson solve. Single-phase only; see [Numerics §6.4](Numerics#64-staircase-method-ibm_method--1). |
 | `ibm_wall_model_flag` | `0` | `0` no-slip; `1` log-law EQWM on IBM surfaces. With `ibm_method=0` it only rewrites ghost velocities and carries almost no stress in near-1-D shear: use `ibm_method=1` (or `vof_flow=1`) for a wall-modelled IBM. |
 | `ibm_sdf_file` | `'SDF_in'` | Path of the SDF file. |
 | `ibm_objid_file` | `''` | Optional per-solid ID field (GenSDF `sdfp_objid.bin`) enabling per-object settings below; empty = one condition for all solids. |
@@ -148,14 +151,14 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `ic_type` | `1` | `1` log-law + noise; `2` linear/tent + noise; `3` zero mean + noise; `4` Reichardt channel profile (u_τ=√(\|dPdx\|Ly/2)) + structured waves; `5` inverse-linear (anti-tent, `Utarget` at walls) + noise, for fast transition; `6` Taylor–Green vortex of amplitude `Utarget` (analytic; needs `x_bc_type=0`, `y_bc_type=0`); `7` deterministic two-mode perturbation on uniform `Utarget` (ε₁=`noise_percent`/100, ε₂=0.04ε₁). |
-| `Utarget` | required | Target bulk or centreline velocity [m/s] (vortex amplitude for type 6). |
+| `Utarget` | `0.0` | Target bulk or centreline velocity [m/s] (vortex amplitude for type 6). |
 | `noise_percent` | `5.0` | Noise amplitude as % of `Utarget` (types 1–3, 5; ignored for 4 and 6). |
 | `restart` | `0` | `1` hot-start from `filein`. |
 | `nstep_init` | `0` | Starting step number for a restart. |
 | `t_start` | `-1.0` | Restart time [s]; `-1` uses `nstep_init·dt`. Needed with `cfl_adaptive=1`. |
+| `scalar_restart` | `1` | `1` read C from the restart file; `0` re-initialise C even when `restart=1` (file has no scalar block). |
 
 On `restart=1` the time-series outputs are continued, not rewritten: `vof_diag.dat`, `vof_gauges.dat` and `ibm_forces.csv` lose the rows later than the restart time and are appended to (one header), and the line/slice probe files (`n_lines`, `n_slices`) keep their first `nstep_init/line_freq` (`/slice_freq`) records and are appended to. The step counter restarts at 0, so the probe interval counts from the first step of the restarted run; `nstep_init` must be the step of the snapshot (the number in its file name) and, for the probe records, the earlier run must have started at step 0.
-| `scalar_restart` | `1` | `1` read C from the restart file; `0` re-initialise C even when `restart=1` (file has no scalar block). |
 
 ## IO
 
@@ -287,9 +290,9 @@ Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, lim
 | `vof_ic_type` | `1` | Initial interface: `1` plane below `y=vof_level`; `2` sphere; `3` gas bubble; `4` standing/progressive wave; `5` dam-break box `x<vof_center(1), y<vof_center(2)` (`vof_radius>0` adds the periodic mirror); `6` disk in x–y; `7` Zalesak slotted disk (slot width `vof_radius/3`). |
 | `vof_level` | `0.0` | Interface height. |
 | `vof_center(3), vof_radius` | `0.0` | Centre and radius of the initial shape. |
-| `vof_wave_amp, vof_wave_lambda` | `0.0` | `ic_type=4`: amplitude and wavelength (periodic length). |
+| `vof_wave_amp, vof_wave_lambda` | `0.0` | `vof_ic_type=4`: amplitude and wavelength (periodic length). |
 | `vof_wave_stokes` | `0` | `1` adds the 2nd-order Stokes harmonic and deep-water velocity (breaking-wave start, steepness `ka=2π·amp/λ`). |
-| `vof_smooth_w` | `0.0` | `ic_type=4`: smoothed Heaviside half-width [cells]. |
+| `vof_smooth_w` | `0.0` | `vof_ic_type=4`: smoothed Heaviside half-width [cells]. |
 | `vof_normal_scheme` | `1` | Interface normal: `1` Youngs, `2` height function. |
 | `vof_method` | `1` | `C` fluxes: `1` PLIC (sharp), `2` THINC (diffuse over 2–3 cells). |
 | `vof_beta` | `2.0` | THINC steepness. |
@@ -297,7 +300,7 @@ Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, lim
 | `vof_nu_l, vof_nu_g` | `1e-6`, `1.5e-5` | Liquid / gas kinematic viscosity. |
 | `vof_grav` | `9.81` | Gravity magnitude along −y. |
 | `vof_sigma` | `0.0` | Surface tension; `>0` adds balanced-force `σκ∇C` and the capillary dt limit. |
-| `vof_u0` | `0.0` | Uniform streamwise velocity at a fresh start (amplitude for `vof_tgv`/`vof_shear`). |
+| `vof_u0` | `0.0` | Uniform streamwise velocity at a fresh start (amplitude for `vof_tgv`). |
 | `vof_mom_scheme` | `6` | Momentum face value: `0` central, `1` upwind, `2` Koren, `4` QUICK, `5` central 4th order, `6` WENO5-Z. |
 | `vof_mom_cm0, vof_mom_cm1` | `2e-3`, `1e-2` | Refill-Courant range over which the face value blends from high order to upwind. |
 | `vof_geo_density` | `1` | `1` face density from the reconstructed planes (hydrostatically exact); `0` arithmetic mean. |
@@ -310,18 +313,14 @@ Geometric PLIC volume-of-fluid and the two-fluid solver. Method, validation, lim
 | `vof_adv_iters, vof_adv_tol` | `3`, `1e-8` | Projection after each advection half-step. |
 | `vof_tr_floor` | `1e-14` | Stopping floor of the transporting-velocity projection (with an immersed body), as a fraction of the largest velocity. `1e-12` saves ~15% of the PCG iterations; the liquid volume then drifts at ~1e-14 instead of ~1e-16. |
 | `vof_div_tol` | `0.0` | `>0`: stop every pressure solve once `dt·max\|div u\|` is below this. |
-| `vof_layered_precond` | `0` | `1` row-mean-density PCG preconditioner (CPU, y walls). |
-| `vof_cfl_max` | `0.4` | Courant limit of the advection step. |
 | `vof_prescribed, vof_presc_T` | `0`, `8.0` | Passive tests (`vof_flow=0`): `1` LeVeque vortex, `2` Enright deformation (reversing at `T/2`, unit box; `vof_diag.dat` column 28 = L1 error), `3` rigid rotation about (0.5,0.5) of period `T` (Zalesak). |
 | `vof_tgv` | `0` | `1` Taylor–Green initial velocity of amplitude `vof_u0`. |
-| `vof_shear` | `0` | `1` gas above `vof_level` starts at `vof_u0`. |
 | `vof_hsplit` | `0` | `1` well-balanced split `p = p' − ρg(y−vof_level)`. |
-| `vof_frozen` | `0` | `1` hold density fixed (no interface transport; diagnostic). |
 | `vof_selftest` | `0` | `1` run the PCG iteration-count self-test at start-up (development). |
 | `vof_debug` | `0` | `1` write `vof_dev/prof/front/vmax.dat`. |
 | `vof_snap_dt` | `0.0` | With `vof_debug=1`: interval of mid-plane slices `vof_snap_NNNN.dat` of C, u, v. |
 
-Not supported with `vof_flow=1` (aborts): UAV, rotation, SEM / recycled inflow. Sediment, Boussinesq temperature and particles are supported (see [Two-Phase-VOF](Two-Phase-VOF) 1.8; `grav` must equal `vof_grav` with Boussinesq or inertial particles, `particle_rho_f` must equal `vof_rho_l`); on the GPU the scalars run on the device, and the particles on the host with a per-step copy of U, V, W and the liquid fraction. `dPdx` / `Ub_target` forcing is not applied; only periodic z. The ghost-cell IBM (`ibm_input_mode=1`) is supported.
+Not supported with `vof_flow=1` (aborts): UAV, rotation, `inflow_type` 1 and 2 (SEM, recycled precursor; the wave inlet of `wave_turb=1` has its own recycle file and is supported). Sediment, Boussinesq temperature and particles are supported (see [Two-Phase-VOF](Two-Phase-VOF) 1.8; `grav` must equal `vof_grav` with Boussinesq or inertial particles, `particle_rho_f` must equal `vof_rho_l`); on the GPU the scalars run on the device, and the particles on the host with a per-step copy of U, V, W and the liquid fraction. `dPdx` / `Ub_target` forcing is not applied; only periodic z. The ghost-cell IBM (`ibm_input_mode=1`) is supported.
 
 ## WAVES
 
@@ -352,6 +351,7 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 | DNS periodic channel | `nx,ny,nz,Lx,Ly,Lz`, `grid_type=2`+`alpha_grid`, `nu`, `dPdx` (or `flow_forcing_mode=1`+`Ub_target`), `dt` or `cfl_adaptive=1`, `nsteps`, `nsave`, `nmonitor`, `Utarget`, `fileout` |
 | Wall-modelled LES | as above plus `sgs_model=1`, `flat_wall_model_flag=1` (or 2 with `z0_ylo/yhi`), coarser grid |
 | Rough wall (IBM) | `&IBM`: `ibm_input_mode=1`, `ibm_sdf_file`; for a wall model add `ibm_wall_model_flag=1`, `ibm_method=1`, `ibm_z0` |
+| Urban / rough-terrain LES | `&IBM` as above with `ibm_pressure=2`; `sgs_model=1`; optionally `advection_scheme=2, adv_order=5, adv_beta0=0.05, adv_beta_ibm=1, adv_band=2` |
 | Restart | `restart=1`, `filein`, `nstep_init` (and `t_start` if adaptive dt) |
 | Inflow/outflow | `x_bc_type=1`, `&INFLOW inflow_type`, `Utarget` |
 | Sediment / thermal | `sediment_flag=1` + `grav`, or `boussinesq_flag=1` + `beta_T`, `T_ref`, `grav` |

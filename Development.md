@@ -22,7 +22,6 @@ fdm-dopamine/
 │   ├── sgs_model.f90        # Vreman SGS model
 │   ├── equations.f90        # RHS convection + diffusion
 │   ├── boundary_conditions.f90
-│   ├── readMask.f90         # IBM setup driver (reads precomputed SDF)
 │   ├── ibm.f90              # Ghost-cell IBM module (extended halo for image-point stencils)
 │   ├── halo_pad.f90         # Host-side padded copies (extra x/z planes) of decomposed fields, used by the IBM and particles
 │   ├── particles.f90        # Lagrangian point particles (tracers, inertial, IBM collisions, reinjection)
@@ -30,6 +29,7 @@ fdm-dopamine/
 │   ├── genGridandIC.f90     # Grid generation and initial conditions
 │   ├── input_output.f90     # Namelist reader and field I/O
 │   ├── initialization.f90
+│   ├── adv_hybrid.f90       # advection_scheme=2: conservative higher-order dissipative flux added to the skew-symmetric central scheme (CPU and GPU)
 │   ├── scalar_transport.f90 # Suspended sediment: van Leer MUSCL advection, settling
 │   ├── thermal_transport.f90 # Passive thermal scalar transport
 │   ├── wallmodel.f90        # Flat-wall and IBM EQWM
