@@ -12,7 +12,7 @@ All settings live in the Fortran namelist file `input_parameters` (read from the
 - A default of **required** means there is none: set it. Lengths are in metres, times in seconds, temperatures in K. There is no explicit density: pressure gradients and thrusts are kinematic (divided by density).
 - Quick start: the "Recipes" section at the end lists the few parameters to change for common cases.
 
-Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [BOUNDARY_CONDITIONS](#boundary_conditions) · [INFLOW](#inflow) · [INFLOW_OPT](#inflow_opt) · [IBM](#ibm) · [INITIAL_CONDITIONS](#initial_conditions) · [IO](#io) · [SEDIMENT](#sediment) · [BOUSSINESQ](#boussinesq) · [STATISTICS](#statistics) · [UAV](#uav) · [PARTICLES](#particles) · [VOF](#vof) · [WAVES](#waves) · [Recipes](#recipes) · [RSB output](#rsb-output-files)
+Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [BOUNDARY_CONDITIONS](#boundary_conditions) · [INFLOW](#inflow) · [IBM](#ibm) · [INITIAL_CONDITIONS](#initial_conditions) · [IO](#io) · [SEDIMENT](#sediment) · [BOUSSINESQ](#boussinesq) · [STATISTICS](#statistics) · [UAV](#uav) · [PARTICLES](#particles) · [VOF](#vof) · [WAVES](#waves) · [Recipes](#recipes) · [Time-averaged output](#time-averaged-statistics-output) · [RSB output](#rsb-output-files)
 
 ## DOMAIN
 
@@ -55,7 +55,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 |---|---|---|
 | `dt` | required | Time step [s] (initial step if `cfl_adaptive=1`). |
 | `nsteps` | required | `>0` run exactly this many steps; `<0` ignore the count and run until `t ≥ sim_end_time`. |
-| `nsave` | required | `>0` write a snapshot every `nsave` steps; `<0` every `tsave` time units (dt is shortened to land on multiples of `tsave`). |
+| `nsave` | required | `>0` write a snapshot every `nsave` steps; `<0` every `tsave` time units (the last steps are shortened to land on multiples of `tsave`; the landing step is never shorter than `dt/2`, see [Numerics §3](Numerics)). |
 | `nmonitor` | required | Print a monitor line every `nmonitor` steps (must be `>0`). |
 | `sim_end_time` | `1e30` | End time; used only when `nsteps<0`. |
 | `tsave` | `1e30` | Save interval; used only when `nsave<0`. |
@@ -109,23 +109,6 @@ Used when `x_bc_type=1`; omitted = `inflow_type=0`.
 
 Producing a donor slice: in the donor run set in `&STATISTICS` `n_slices=1, slice_dir(1)='x', slice_pos(1)=<x>, slice_comps(1)='UVW', slice_fileout(1)='fields/recycle_slice'`. The slice holds cell-centre values, so V and W are imposed slightly off their staggered faces. If `boussinesq_flag` or `sediment_flag` is on, `slice_comps` must also contain `T` / `C` or the run aborts (`T` otherwise falls back to `inflow_temperature_file` / `T_ref`; `C` to `C_ref`). The `sem_*` settings are unused for type 2. Details: [Numerics §11](Numerics#11-streamwise-inflowoutflow-bc-x_bc_type--1).
 
-## INFLOW_OPT
-
-Optional, with `inflow_type=1`: tunes the inflow v′² and w′² profiles (Lamberti et al. 2018) so the statistics at a downstream station match the target. Phases: baseline measurement, doubled-v′²/w′² measurement, one secant correction, verification (reverts to the baseline if the correction is worse). Method and rationale: [Numerics §11.3](Numerics#113-inflow-reynolds-stress-optimisation-inflow_opt).
-
-| Parameter | Default | Meaning / how to use |
-|---|---|---|
-| `inflow_opt_active` | `0` | `1` enable. |
-| `inflow_opt_x` | `0.0` | Station [m] where statistics are matched (nearest cell centre). |
-| `inflow_opt_nstart` | `-1` | Step at which sampling begins; `<0` auto from the advection and wall-shear times. |
-| `inflow_opt_window` | `-1` | Steps per measurement; `<=0` auto from the SEM eddy turnover time. |
-| `n_bezier` | `8` | Bezier control points over the height (end points fixed; n−2 optimised). |
-| `inflow_opt_wall_exclude` | `1.0` | Control points within this factor of the wall taper length are excluded (their variance is suppressed by construction). |
-| `inflow_opt_trust` | `0.5` | Caps each applied step to ±this fraction of the target (guards against noisy slopes). |
-| `inflow_opt_max_iter` | `1` | `1` is the validated single corrected step; `>1` is an experimental iterative extension (each costs another window). |
-| `inflow_opt_relax` | `0.7` | Step scale / iteration for `max_iter>1`. |
-| `inflow_opt_tol` | `0.1` | Stop when the worst relative residual falls below this (`max_iter>1`). |
-
 ## IBM
 
 Ghost-cell or staircase immersed boundaries from a precomputed signed-distance field (generate it with [GenSDF](Tools#gensdf)). Omit the group if there is no body.
@@ -134,7 +117,7 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 |---|---|---|
 | `ibm_input_mode` | `0` | `0` no body; `1` read the cell-centre SDF `ibm_sdf_file` (solid where `phi<0`). |
 | `ibm_method` | `0` | `0` ghost-cell (image-point mirror; resolve walls with ≥2 cells); `1` staircase (zero velocity in solid, fast whole-box projection with the closed faces zeroed, log-law stress as viscous flux with `ibm_wall_model_flag=1`; needs `ibm_input_mode≥1`; not for `vof_flow=1`, which always uses the staircase stress). |
-| `ibm_pressure` | `0` | Pressure treatment of the fast whole-box projection (`ibm_method=0` or `1`). `0` pressure-free predictor: the solve removes the whole pressure gradient and the faces of the body are zeroed again afterwards, discarding the pressure-gradient flux across them (cells next to the body end up with divergence of order 1 s⁻¹ and the velocity next to sharp or thin geometry can grow without bound). `1` incremental: the predictor carries −∇ of the last stage pressure, so the solve only supplies the increment and the discarded flux is the increment's. `2` as `1`, and the body faces also keep the flux of the solve, so the fluid cells stay divergence-free to round-off (staircase `ibm_method=1` only). **Recommended for urban/rough-terrain LES: `ibm_method=1, ibm_pressure=2`.** `ibm_method=0` does not profit (its ghost values are rewritten after the solve). Costs one extra array and a gradient per stage, no extra Poisson solve. Single-phase only; see [Numerics §6.4](Numerics#64-staircase-method-ibm_method--1). |
+| `ibm_pressure` | `0` | Pressure treatment of the fast whole-box projection (`ibm_method=0` or `1`). `0` pressure-free predictor: the solve removes the whole pressure gradient and the faces of the body are zeroed again afterwards, discarding the pressure-gradient flux across them (cells next to the body end up with divergence of order 1 s⁻¹ and the velocity next to sharp or thin geometry can grow without bound). `1` incremental: the predictor carries −∇ of the last stage pressure, so the solve only supplies the increment and the discarded flux is the increment's. `2` as `1`, and the body faces also keep the flux of the solve, so the fluid cells stay divergence-free to round-off (staircase `ibm_method=1` only). The incremental pressure is sensitive to a step that is much shorter than the previous one (it scales with `dt_prev/dt`): the time stepping therefore never lands on a save/probe time with a step shorter than `dt/2`, and `cfl_adaptive` changes `dt` only moderately; avoid forcing abrupt `dt` changes (see [Numerics §6.4](Numerics#64-staircase-method-ibm_method--1)). **Recommended for urban/rough-terrain LES: `ibm_method=1, ibm_pressure=2`.** `ibm_method=0` does not profit (its ghost values are rewritten after the solve). Costs one extra array and a gradient per stage, no extra Poisson solve. Single-phase only; see [Numerics §6.4](Numerics#64-staircase-method-ibm_method--1). |
 | `ibm_wall_model_flag` | `0` | `0` no-slip; `1` log-law EQWM on IBM surfaces. With `ibm_method=0` it only rewrites ghost velocities and carries almost no stress in near-1-D shear: use `ibm_method=1` (or `vof_flow=1`) for a wall-modelled IBM. |
 | `ibm_sdf_file` | `'SDF_in'` | Path of the SDF file. |
 | `ibm_objid_file` | `''` | Optional per-solid ID field (GenSDF `sdfp_objid.bin`) enabling per-object settings below; empty = one condition for all solids. |
@@ -203,23 +186,29 @@ Immersed-body and inflow thermal conditions are set in `&IBM` and `&INFLOW`.
 
 ## STATISTICS
 
-Reynolds-stress budget and probes. Omit to disable.
+Time-averaged statistics, Reynolds-stress budget and probes. Omit to disable.
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
+| `tavg_active` | `0` | `1` accumulate time-averaged `U,V,W` and the Reynolds stresses on the fly (device-resident, no per-step host copy); see [Time-averaged statistics](#time-averaged-statistics-output). Not available with `vof_flow=1`. |
+| `tavg_nstart` | `0` | First step (counting `nstep_init`) that is accumulated (skip spin-up). |
+| `tavg_reset` | `0` | `0` cumulative average from `tavg_nstart` (continues over a restart); `1` every output is an independent window and the sums restart after each write. |
+| `tavg_T`, `tavg_C` | `0` | `1` also average the Boussinesq temperature / sediment concentration: mean, variance and the fluxes `u'T'`, `v'T'`, `w'T'` (needs `boussinesq_flag>=1` / `sediment_flag>=1`). |
 | `rsb_active` | `0` | `1` accumulate the Pope §7.4 budget. |
 | `rsb_freq` | `10` | Window length in steps; one sample is written (and the accumulators reset) per window. |
 | `rsb_nstart` | `0` | Step at which accumulation starts (skip spin-up). |
 | `rsb_hom_dir` | `'x,z'` | Homogeneous averaging directions: `''` none, `'x'`, `'z'`, `'x,z'` (channel). |
 | `rsb_fileout` | `'rsb'` | Output base path, e.g. `'stats/rsb'`. |
 | `n_slices` | `0` | Number of 2-D slice probes (max 8). |
-| `slice_freq` | `100` | Output every this many steps (shared). |
+| `slice_freq` | `100` | Output every this many steps (shared). Negative: write every `slice_interval` time units instead (the last steps are shortened to land on those times, as for `nsave<0`). |
+| `slice_interval` | `0.0` | Time between slice outputs when `slice_freq<0`; the first is due one interval after the start time. |
 | `slice_dir(n)` | `'z'` | Normal direction `'x'`, `'y'` or `'z'`. |
 | `slice_pos(n)` | `0.0` | Position along the normal [m]. |
 | `slice_comps(n)` | `'UVW'` | Any of `U V W P T C` concatenated (`T` needs Boussinesq, `C` needs sediment; dropped with a warning otherwise). |
 | `slice_fileout(n)` | `'slice'` | Base path. Writes `.bin` (appended `(ncomp,n1,n2)` big-endian float64 per output), `_meta.txt` and `_times.bin` (exact time of each snapshot, used by `inflow_type=2`). Cell-centre values; (n1,n2) = (ny,nz) for x-normal, (nx,nz) for y-normal, (nx,ny) for z-normal. |
 | `n_lines` | `0` | Number of 1-D line probes (max 8). |
-| `line_freq` | `100` | Output interval (shared). |
+| `line_freq` | `100` | Output interval in steps (shared). Negative: write every `line_interval` time units instead. |
+| `line_interval` | `0.0` | Time between line outputs when `line_freq<0`. |
 | `line_dir(n)` | `'y'` | Direction along the line. |
 | `line_pos1(n), line_pos2(n)` | `0.0` | Transverse coordinates: x-line (y, z); y-line (x, z); z-line (x, y). |
 | `line_start(n), line_end(n)` | `0.0`, `1e30` | Extent along the line (default full). |
@@ -356,7 +345,11 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 | Inflow/outflow | `x_bc_type=1`, `&INFLOW inflow_type`, `Utarget` |
 | Sediment / thermal | `sediment_flag=1` + `grav`, or `boussinesq_flag=1` + `beta_T`, `T_ref`, `grav` |
 | Two-phase wave flume | `&VOF vof_active=1, vof_flow=1, vof_ic_type=1, vof_level, vof_sigma`; `&WAVES wave_type, wave_height, wave_period, wave_gen_len, wave_abs_len`; `x_bc_type=1`, `inflow_type=3` |
-| Profiles and budgets | `&STATISTICS rsb_active=1` / `n_slices` / `n_lines` |
+| Profiles and budgets | `&STATISTICS tavg_active=1` / `rsb_active=1` / `n_slices` / `n_lines` |
+
+## Time-averaged statistics output
+
+With `tavg_active=1` one file `fields/<fileout>_tavg.<step>` is written next to every field snapshot (same `nsave`/`tsave` cadence), little-endian float64, interior cell centres, whole domain (solid IBM cells are 0). Layout: `int32 nxm,nym,nzm,nf`; `float64 t_avg`; `nf` names of 8 characters; then `nf` blocks of `(nxm,nym,nzm)` in Fortran order. Fields: `U V W`, `u'u' v'v' w'w' u'v' u'w' v'w'` (central moments, so `urms = sqrt(u'u')`), then for `T` and/or `C`: `S`, `S'S'`, `u'S'`, `v'S'`, `w'S'`. Averages are resolved only (no SGS contribution) and weighted by the time step, so adaptive `dt` does not bias them. On `restart=1` the sums are reloaded from `<fileout>_tavg.<nstep_init>` (a missing file starts the average fresh); `tavg_reset=1` always starts fresh, which is exact because the window begins at the snapshot. Read with `dopamine_post.tavg.read_tavg`.
 
 ## RSB output files
 
