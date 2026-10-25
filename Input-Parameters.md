@@ -36,7 +36,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `Ub_x, Ub_z` | `0.0` | Amplitude of oscillatory (wave) forcing: `dP/dx(t) = dPdx + Ub_x·ω_x·cos(ω_x t + φ_x)` (same in z). |
 | `T_wave_x, T_wave_z` | `0.0` | Oscillation period [s]; `0` = steady. ω = 2π/T. |
 | `phi_wave_x, phi_wave_z` | `0.0` | Phase offset [rad] (π/2 gives sine forcing; φ_z−φ_x sets the cross-wave lag). |
-| `sgs_model` | `2` | `0` DNS, `1` Vreman LES, `2` AMD (anisotropic minimum dissipation) LES (default). Set `0` explicitly for DNS. |
+| `sgs_model` | `2` | `0` DNS, `1` Vreman LES, `2` AMD (anisotropic minimum dissipation) LES (default). Set `0` explicitly for DNS. The default is explicit, not automatic: the validated range of each closure is tabulated in [Numerics §5.2](Numerics#52-choosing-the-sgs-model) and the start-up summary prints an `ADVISORY:` line when a case falls outside it (wall-modelled channel resolution in wall units, stratified AMD, wall-resolved/IBM/two-phase AMD). |
 | `C_amd` | `1/3` | AMD constant (Poincaré constant of second-order central differences), used when `sgs_model=2`. |
 | `amd_buoyancy` | `1` | With `sgs_model=2` and `boussinesq_flag >= 1` (single phase): `1` adds the buoyancy production $+\beta g\,\Delta_k^2\,\partial_k v\,\partial_k\theta'$ (θ′ = T minus its horizontal mean) to the AMD eddy-viscosity numerator (Abkar & Moin 2017), `0` omits it (plain AMD). |
 | `Cs_vreman` | `0.17` | Vreman constant (c_V = 2.5·Cs²). With a flat-wall model the first cell next to a no-slip wall uses the log-law wall-normal gradient u_τ/(κy) instead of the mirror-ghost one (Numerics §5). |
@@ -46,7 +46,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `advection_scheme` | `0` | `0` skew-symmetric (energy-conserving, less ringing at sharp IBM gradients), `1` pure divergence-form central, `2` skew-symmetric plus upwind-biased dissipation of order `adv_order` (see Numerics, convective term; damps grid-scale ringing at sharp bodies; single phase only). |
 | `wm_filter_mode` | `-1` | Temporal filter of the flat-wall EQWM input (Yang, Park & Moin 2017, PRF 2, 104601): `0` raw matching-height velocity, `1` first-order filter $u_f \leftarrow (1-\epsilon)u_f + \epsilon u$, $\epsilon = \Delta t/T_f$, $T_f$ = `wm_filter_Tf_fac`·$y_m/(\kappa u_\tau)$ (the paper's $T_i$), `-1` automatic: `1` with `flat_wall_model_flag > 0`, `z_bc_type = 0` and `vof_flow = 0`, else `0`. Not applied to IBM, VOF or z walls (explicit `1` there aborts). The filter state is written next to every full snapshot as `<snapshot>.wmf` and read back on restart (keep it with the snapshot; without it the filter re-seeds from the raw field). |
 | `wm_filter_Tf_fac` | `1.0` | Filter time scale in units of $T_i = y_m/(\kappa u_\tau)$. |
-| `adv_wall_layers` | `-1` | Cells next to a wall-modelled wall (`flat_wall_model_flag > 0`: both $y$ walls, and the $z$ walls of `z_bc_type=1`) that use the pure divergence form in every direction instead of the skew-symmetric blend. The skew-symmetric form is not momentum conserving where the gradients are under-resolved, so with a wall model the wall stress no longer balances the forcing (measured 0.70 to 0.88 of it at Re_τ 2000, first cell $y^+\approx 30$); with 6 or more layers it does. `-1` = automatic: `8` when `flat_wall_model_flag > 0` and `advection_scheme` is `0` or `2`, otherwise `0` (scheme 1 is already conservative). See Numerics §7.1. |
+| `adv_wall_layers` | `-1` | Cells next to a wall-modelled wall (`flat_wall_model_flag > 0`: both $y$ walls, and the $z$ walls of `z_bc_type=1`) that use the pure divergence form in every direction instead of the skew-symmetric blend. The skew-symmetric form is not momentum conserving where the gradients are under-resolved, so with a wall model the wall stress no longer balances the forcing (measured 0.70 to 0.88 of it at Re_τ 2000, first cell $y^+\approx 16$); with 6 or more layers it does. `-1` = automatic: `8` when `flat_wall_model_flag > 0` and `advection_scheme` is `0` or `2`, otherwise `0` (scheme 1 is already conservative). See Numerics §7.1. |
 | `adv_order` | `3` | `advection_scheme=2`: order of the upwind-biased dissipation, `3` or `5` (5 damps only the highest wavenumbers; needs 3 halo planes). |
 | `adv_beta0` | `0.05` | `advection_scheme=2`: background coefficient β (0 = none, 1 = the dissipation of UP3/UP5 on top of the 2nd-order central scheme; the formal order stays 2); resolved scales change by O(β (kΔx)^order). Wall-modelled channel LES (Re_τ 395, 66³, order 5): β₀ = 0.05 keeps U⁺ within 0.7 % and the stresses within the scatter of the skew-symmetric run, β₀ = 0.1 shifts U⁺ by 1.4 % and u′u′ by 6 %, β₀ = 0.2 by 2.2 %/6 %: keep β₀ ≤ 0.05 and let `adv_beta_ibm` do the work near bodies. |
 | `adv_beta_ibm` | `1.0` | `advection_scheme=2`: β within `adv_band` cells of a solid cell (needs an immersed body). |
@@ -61,7 +61,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `dt` | required | Time step [s] (initial step if `cfl_adaptive=1`). |
 | `nsteps` | required | `>0` run exactly this many steps; `<0` ignore the count and run until `t ≥ sim_end_time`. |
 | `nsave` | required | `>0` write a snapshot every `nsave` steps; `<0` every `tsave` time units (the last steps are shortened to land on multiples of `tsave`; the landing step is never shorter than `dt/2`, see [Numerics §3](Numerics)). |
-| `nmonitor` | required | Print a monitor line every `nmonitor` steps (must be `>0`). |
+| `nmonitor` | required | Print a monitor line every `nmonitor` steps (must be `>0`). With a flat-wall model (`flat_wall_model_flag > 0`, y walls, single phase) the same cadence appends the plane-averaged wall-model state to `wall_diag.dat`: `step t u_tau_lo u_tau_hi` and, with the MOST thermal wall model (`T_bc_*=2`), `qT_lo qT_hi invL_lo invL_hi` (wall heat flux and 1/L per wall). A fresh run truncates the file, a restart appends. z walls and IBM walls are not covered. |
 | `sim_end_time` | `1e30` | End time; used only when `nsteps<0`. |
 | `tsave` | `1e30` | Save interval; used only when `nsave<0`. |
 | `cfl_adaptive` | `0` | `1` adapts `dt` to `cfl_target`. |
@@ -78,7 +78,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 |---|---|---|
 | `bc_face_ylo, bc_face_yhi` | `1, 1` | Bottom / top wall: `1` no-slip, `2` free-slip. Ignored if `y_bc_type=0`. |
 | `x_bc_type` | `0` | Streamwise: `0` periodic (FFT pressure solve); `1` inflow/outflow (Dirichlet inflow from `&INFLOW`, convective outflow `dF/dt+Uc dF/dx=0` with `Uc` the outlet mean clipped to `[0,dx/dt]`, DCT-IV pressure solve; the outflow face is divergence-corrected so mass is conserved). |
-| `outflow_backflow_beta` | `0.0` | Outlet backflow stabilisation for `x_bc_type = 1` with `ibm_pressure >= 1` (the outlet pressure carries a term that bounds reversed flow through the outlet; `1.0` is the value that was used for the check, `0` is the plain Dirichlet `p = 0` outlet). Aborts for `x_bc_type /= 1` or `ibm_pressure < 1`. No regression test since the SGS wall-cell change. |
+| `outflow_backflow_beta` | `0.0` | Outlet backflow stabilisation for `x_bc_type = 1` with `ibm_pressure >= 1` (the outlet static pressure is `-beta·|u|²/2` where the flow re-enters, so `1.0` gives zero total pressure for reversed flow; `0` is the plain Dirichlet `p = 0` outlet). Aborts for `x_bc_type /= 1` or `ibm_pressure < 1`. No regression test covers it. |
 | `y_bc_type` | `1` | Wall-normal: `0` periodic (needs `grid_type=1`; required for Taylor–Green `ic_type=6`), `1` walls. |
 | `z_bc_type` | `0` | Spanwise: `0` periodic; `1` wall (no-slip or smooth EQWM only; no free-slip, no rough EQWM). With `y_bc_type=1` this is a 4-wall duct (coupled 2-D y–z pressure solve, needs `p_col=1`). |
 
@@ -185,10 +185,10 @@ Temperature transport with buoyancy in the y-momentum equation (gravity along �
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `boussinesq_flag` | `0` | `1` enable. |
-| `beta_T` | `0.0` | Thermal expansion coefficient [1/K]. |
-| `T_ref` | `0.0` | Reference temperature [K] for buoyancy and the uniform IC. |
+| `beta_T` | `0.0` | Thermal expansion coefficient [1/K]; the buoyancy force is $\beta_T\,g\,(T-T_\mathrm{ref})$ and the Obukhov length of the MOST wall model uses $\beta_T\,g$ (neutral when `beta_T*grav = 0`). |
+| `T_ref` | `0.0` | Reference temperature [K] for buoyancy and the uniform IC: only an offset (shifting `T_ref` and all temperatures together changes nothing), not an absolute temperature. |
 | `grav` | `0.0` | Gravity [m/s²] (see `&SEDIMENT`). |
-| `Pr, Pr_t` | `0.7`, `0.85` | Molecular / turbulent Prandtl numbers. `Pr_t` is used with `sgs_model = 1` (Vreman) and `0`; with `sgs_model = 2` (AMD) the AMD scalar closure supplies the turbulent diffusivity and `Pr_t` is ignored; the buoyancy production term of the AMD eddy viscosity needs `boussinesq_flag >= 1` and is not available in the GPU build (Numerics §5). |
+| `Pr, Pr_t` | `0.7`, `0.85` | Molecular / turbulent Prandtl numbers. `Pr_t` is used with `sgs_model = 1` (Vreman) and `0`; with `sgs_model = 2` (AMD) the AMD scalar closure supplies the turbulent diffusivity and `Pr_t` is ignored; the buoyancy production term of the AMD eddy viscosity needs `boussinesq_flag >= 1` (it runs on CPU and GPU builds; Numerics §5). |
 | `T_bc_bot, T_bc_top` | `0, 0` | Wall BC: `0` adiabatic, `1` isothermal at `T_wall_*`, `2` rough-EQWM flux with Monin–Obukhov stability coupling (needs `flat_wall_model_flag=2` and `z0h_*>0`; the momentum stress uses the previous step's Obukhov length). |
 | `T_wall_bot, T_wall_top` | `0.0` | Wall temperature [K] for BC types 1 and 2. |
 | `T_ic_type` | `0` | `0` uniform `T_ref`; `1` linear gradient. |
@@ -211,14 +211,14 @@ Time-averaged statistics, Reynolds-stress budget and probes. Omit to disable.
 | `rsb_nstart` | `0` | Step at which accumulation starts (skip spin-up). |
 | `rsb_hom_dir` | `'x,z'` | Homogeneous averaging directions: `''` none, `'x'`, `'z'`, `'x,z'` (channel). |
 | `rsb_fileout` | `'rsb'` | Output base path, e.g. `'stats/rsb'`. |
-| `n_slices` | `0` | Number of 2-D slice probes (max 8). |
+| `n_slices` | `0` | Number of 2-D slice probes (max 30). |
 | `slice_freq` | `100` | Output every this many steps (shared). Negative: write every `slice_interval` time units instead (the last steps are shortened to land on those times, as for `nsave<0`). |
 | `slice_interval` | `0.0` | Time between slice outputs when `slice_freq<0`; the first is due one interval after the start time. |
 | `slice_dir(n)` | `'z'` | Normal direction `'x'`, `'y'` or `'z'`. |
 | `slice_pos(n)` | `0.0` | Position along the normal [m]. |
 | `slice_comps(n)` | `'UVW'` | Any of `U V W P T C` concatenated (`T` needs Boussinesq, `C` needs sediment; dropped with a warning otherwise). |
 | `slice_fileout(n)` | `'slice'` | Base path. Writes `.bin` (appended `(ncomp,n1,n2)` big-endian float64 per output), `_meta.txt` and `_times.bin` (exact time of each snapshot, used by `inflow_type=2`). Cell-centre values; (n1,n2) = (ny,nz) for x-normal, (nx,nz) for y-normal, (nx,ny) for z-normal. |
-| `n_lines` | `0` | Number of 1-D line probes (max 8). |
+| `n_lines` | `0` | Number of 1-D line probes (max 30). |
 | `line_freq` | `100` | Output interval in steps (shared). Negative: write every `line_interval` time units instead. |
 | `line_interval` | `0.0` | Time between line outputs when `line_freq<0`. |
 | `line_dir(n)` | `'y'` | Direction along the line. |
@@ -241,6 +241,7 @@ Actuator disk whose thrust is spread as a reaction force over `rhs_u/v/w`. Omit 
 | `uav_n_r, uav_n_theta` | `15`, `24` | Radial bands / azimuthal sectors of force markers. |
 | `uav_hover_thrust` | `0.0` | Thrust / fluid density [m⁴/s²] (same kinematic convention as `dPdx`). |
 | `uav_kernel_ncell` | `2` | Support radius [cells] of the Gaussian delta kernel. Keep the disk ≥ this·max(dx,dz) from a periodic x/z edge (the kernel does not wrap). |
+| `uav_path_file`, `uav_thrust_file` | `''` | Waypoint file / thrust-schedule file; see `uav_path_active` and `uav_thrust_active`. |
 | `uav_path_active` | `0` | `1` follow `uav_path_file`: rows `t x y z` sorted by strictly increasing t; Catmull-Rom cubic-Hermite interpolation, clamped outside the range (can under/overshoot a few % at a flat-hold→steep-change transition). |
 | `uav_thrust_active` | `0` | `1` follow `uav_thrust_file` (rows `t T`, same interpolation) instead of the constant thrust, e.g. takeoff surge or landing flare. |
 | `uav_load_profile` | `0` | `0` uniform loading; `1` parabolic tip taper (weight 1−(r/R)², renormalised). |
@@ -274,7 +275,7 @@ Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/d
 | `particle_temp_abs` | `293` | Temperature [K] for Brownian motion. |
 | `particle_ibm_bc(0:15)` | `2` | Per-solid-ID IBM collision: `1` absorb, `2` reflect (restitution `min(1, τ_p/particle_ibm_tau_crit)`), `3` reflect if the relative speed exceeds `particle_resuspend_ucrit`, else absorb. |
 | `particle_ibm_tau_crit` | `1e-3` | Response-time scale of the restitution. |
-| `particle_resuspend_ucrit` | `1e30` | Resuspension speed threshold [m/s] (effectively always deposits until set). |
+| `particle_resuspend_ucrit` | `1e30` | Resuspension speed threshold [m/s] (the default always deposits). |
 | `particle_boussinesq_coupling` | `0` | `1` buoyancy with the local Boussinesq density (one-way). |
 | `particle_deposit_file`, `particle_deposit_freq` | `'particle_deposit_x.csv'`, `10` | Deposition-rate CSV and its write interval in monitor reports. |
 | `sgs_particle_model` | `0` | `1` simplified isotropic Langevin SGS dispersion for LES. |
