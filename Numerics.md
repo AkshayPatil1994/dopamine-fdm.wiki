@@ -146,7 +146,7 @@ available:
   step that lands is never shorter than `dt/2`: a step of rounding size (for example
   `1e-9 s`) would change `dt` by orders of magnitude from one step to the next, which the
   incremental pressure of `ibm_pressure = 2` amplifies (§6.4). The same rule applies to
-  `slice_freq < 0`, `line_freq < 0` and `sim_end_time`.
+  `chunk_nsave < 0` (the `chunk_tsave` write times of the chunk box), `slice_freq < 0`, `line_freq < 0` and `sim_end_time`.
 
 These two switches are independent: `nsteps` and `nsave` can each be positive or
 negative in any combination. Configured via `&NUMERICS` — see
@@ -637,7 +637,7 @@ after the standard advection/viscous terms:
 $$f_y^\text{buoy} = \beta_T\, g\, (T_\text{face} - T_\text{ref})$$
 
 where $\beta_T$ is the thermal expansion coefficient, $g$ is gravitational acceleration
-(shared with `&SEDIMENT`'s `grav` — the solver warns if the two namelists disagree),
+(the single `grav` of `&PHYSICS`, shared with sediment, particles and the VOF solver),
 $T_\text{ref}$ is the reference temperature, and $T_\text{face}$ is $T$ interpolated from
 cell centres to the $v$-face using the same stretched-grid weights used for $\nu_t$
 elsewhere in the momentum solve. Gravity is assumed to act along $-y$.
