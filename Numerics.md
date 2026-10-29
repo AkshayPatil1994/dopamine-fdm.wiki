@@ -660,6 +660,8 @@ The Boussinesq implementation is validated against a standard turbulent Rayleigh
 
 ![test](Temperature_validation.png)
 
+Lagrangian particles carried by this flow (tracers and inertial particles, one-way coupled) are described in [Lagrangian Particles](Lagrangian-Particles).
+
 ## 9. Reynolds stress budget
 
 The `reynolds_stress_budget` module computes all terms in the **Reynolds stress
