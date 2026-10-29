@@ -39,7 +39,7 @@ with
 
 $$\tau_p = \frac{\rho_p d_p^2}{18\,\rho_f\,\nu},
 \qquad
-\mathrm{Re}_p = \frac{|\mathbf{u}_f - \mathbf{v}_p|\,d_p}{\nu},
+\mathrm{Re}_p = \frac{\lVert\mathbf{u}_f - \mathbf{v}_p\rVert\,d_p}{\nu},
 \qquad
 \tau_{\mathrm{eff}} = \frac{\tau_p}{1 + 0.15\,\mathrm{Re}_p^{0.687}}.$$
 
@@ -57,12 +57,10 @@ The response time against the flow time scales is the usual guide: $\mathrm{St} 
 
 **Options on top of the drag and weight**
 
-| Option | Model |
-|---|---|
-| `particle_added_mass = 1` | Adds $\tfrac12(\rho_f/\rho_p)\,(\mathbf{u}_f - \mathbf{u}_{f,\mathrm{old}})/\Delta t$ to $\mathbf{a}$, with $\mathbf{u}_{f,\mathrm{old}}$ the start-of-previous-step field at the particle. This is the local $\partial \mathbf{u}/\partial t$ only: the convective $(\mathbf{u}\cdot\nabla)\mathbf{u}$ term of the material derivative and the $(1+\tfrac12\rho_f/\rho_p)$ factor on the particle inertia are deliberately omitted, so it is a first correction for light particles, not the full added-mass force. |
-| `particle_brownian = 1` | Isotropic Stokes–Einstein random kick added to the position: $D = k_B T/(3\pi\mu_f d_p)$ with $T$ = `particle_temp_abs` and $\mu_f = \rho_f \nu$; each axis gets a Gaussian displacement of standard deviation $\sqrt{2D\Delta t}$. Matters below about a micron. |
-| `particle_boussinesq_coupling = 1` | The buoyancy term uses the local fluid density $\rho_f(1-\beta_T (T-T_{ref}))$ at the particle (needs `boussinesq_flag >= 1`). Drag and $\tau_p$ keep `particle_rho_f`. One-way. |
-| `sgs_particle_model = 1` | Adds an SGS velocity fluctuation to $\mathbf{u}_f$ in the drag (or in the tracer velocity); see 1.5. |
+- `particle_added_mass = 1`: adds $\tfrac12(\rho_f/\rho_p)\,(\mathbf{u}_f - \mathbf{u}_{f,\mathrm{old}})/\Delta t$ to $\mathbf{a}$, with $\mathbf{u}_{f,\mathrm{old}}$ the start-of-previous-step field at the particle. This is the local $\partial \mathbf{u}/\partial t$ only: the convective $(\mathbf{u}\cdot\nabla)\mathbf{u}$ term of the material derivative and the $(1+\tfrac12\rho_f/\rho_p)$ factor on the particle inertia are deliberately omitted, so it is a first correction for light particles, not the full added-mass force.
+- `particle_brownian = 1`: isotropic Stokes–Einstein random kick added to the position: $D = k_B T/(3\pi\mu_f d_p)$ with $T$ = `particle_temp_abs` and $\mu_f = \rho_f \nu$; each axis gets a Gaussian displacement of standard deviation $\sqrt{2D\Delta t}$. Matters below about a micron.
+- `particle_boussinesq_coupling = 1`: the buoyancy term uses the local fluid density $\rho_f(1-\beta_T (T-T_{ref}))$ at the particle (needs `boussinesq_flag >= 1`). Drag and $\tau_p$ keep `particle_rho_f`. One-way.
+- `sgs_particle_model = 1`: adds an SGS velocity fluctuation to $\mathbf{u}_f$ in the drag (or in the tracer velocity); see 1.5.
 
 Not modelled: Saffman–Mei lift, Basset history, Faxén corrections, particle rotation, finite-size effects.
 
@@ -91,13 +89,11 @@ For an open inflow/outflow (`x_bc_type = 1`, `bc_particle_x = 1`) the population
 
 ### 1.7 Immersed bodies
 
-With an immersed body (`ibm_input_mode >= 1`) a particle with signed distance $\phi<0$ has penetrated the solid. It is pushed out along the interpolated unit normal $\mathbf{n}=\nabla\phi/|\nabla\phi|$ by the penetration depth plus half a cell, and then treated according to `particle_ibm_bc(id)` for the solid ID at that point:
+With an immersed body (`ibm_input_mode >= 1`) a particle with signed distance $\phi<0$ has penetrated the solid. It is pushed out along the interpolated unit normal $\mathbf{n}=\nabla\phi/\lVert\nabla\phi\rVert$ by the penetration depth plus half a cell, and then treated according to `particle_ibm_bc(id)` for the solid ID at that point:
 
-| Value | Behaviour |
-|---|---|
-| `1` | absorb: the particle is removed and added to the deposition profile |
-| `2` | reflect: $\mathbf{v}\leftarrow \mathbf{v} - (1+e)(\mathbf{v}\cdot\mathbf{n})\mathbf{n}$ with restitution $e=\min(1,\tau_p/\texttt{particle\_ibm\_tau\_crit})$ |
-| `3` | reflect (as `2`) if $|\mathbf{v}|$ exceeds `particle_resuspend_ucrit`, else absorb; a crude proxy for a pickup threshold |
+- `1`: absorb: the particle is removed and added to the deposition profile
+- `2`: reflect: $\mathbf{v}\leftarrow \mathbf{v} - (1+e)(\mathbf{v}\cdot\mathbf{n})\mathbf{n}$ with restitution $e=\min(1,\tau_p/\tau_{crit})$ and $\tau_{crit}$ = `particle_ibm_tau_crit`
+- `3`: reflect (as `2`) if $\lvert\mathbf{v}\rvert$ exceeds `particle_resuspend_ucrit`, else absorb; a crude proxy for a pickup threshold
 
 The restitution is a heuristic: small, light particles (small $\tau_p$) lose their normal velocity at the wall, heavy ones bounce. $\tau_p$ is computed from `particle_diam`, `particle_rho` and `particle_rho_f` also for tracers, so tracers with `particle_ibm_bc = 2` use those values (default `1e-4`, `2650`, `1000`) for the restitution. Use `particle_ibm_bc = 1` or set the parameters if that matters.
 
@@ -107,7 +103,7 @@ The collision runs before the domain boundary check. Absorbed particles are coun
 
 With the VOF solver the carrier fluid is the liquid (`particle_rho_f` must equal `vof_rho_l`, the viscosity is `vof_nu_l`). The phase at a particle is read from the liquid fraction $C$ interpolated to its position: $C\ge 0.5$ is liquid.
 
-- **Default (`particle_free_surface = 0`)**: particles are liquid-only. They must be seeded where $C\ge0.5$ (otherwise the run aborts). A step that would end in the gas is cancelled: the particle returns to its start position and an outward normal velocity is mirrored about $\mathbf{n} = -\nabla C/|\nabla C|$ (evaluated at the start position). The particle stays under the surface.
+- **Default (`particle_free_surface = 0`)**: particles are liquid-only. They must be seeded where $C\ge0.5$ (otherwise the run aborts). A step that would end in the gas is cancelled: the particle returns to its start position and an outward normal velocity is mirrored about $\mathbf{n} = -\nabla C/\lVert\nabla C\rVert$ (evaluated at the start position). The particle stays under the surface.
 - **`particle_free_surface = 1`** (inertial particles only): buoyant particles may leave the liquid, fly and re-enter. In the gas the particle is in free fall, $d\mathbf{v}/dt = -g\hat{\mathbf{y}}$ with an exact position update; there is no drag, no gas velocity, no SGS velocity and no Brownian motion by design. A liquid step that ends in the gas is redone: the $C = 0.5$ crossing is bisected on the start–end segment, the liquid model advances the particle to the crossing and the rest of $\Delta t$ is ballistic. The liquid model resumes at the first step that starts with $C\ge0.5$. There is no phase flag, so nothing is added to the restart file or the MPI payload, and seeds may lie in the gas. There is no surface-tension or Weber-number barrier: a light particle reaching the surface leaves with its rise speed $w$ and hops by about $w^2/(2g)$, with shrinking hops until it bobs at the surface. Details and checks: [Two-Phase-VOF.md](Two-Phase-VOF#particles-at-the-free-surface-particle_free_surface).
 
 Particles do not alter the interface. Coupling the particle density to a mixture density is not done.
@@ -197,7 +193,7 @@ At every full snapshot the solver also writes the latest state to `particle_rest
 
 | File | Content | When |
 |---|---|---|
-| `fields/<fileout>_particles.<step>` | binary snapshot: `int32` count $N$, then $N$ `int32` IDs, then $10N$ `real64`: per particle `x y z u v w ax ay az age` | each full snapshot (`nsave` / `tsave`), with the field snapshot of the same step |
+| `fields/<fileout>_particles.<step>` | binary snapshot: `int32` count N, then N `int32` IDs, then 10N `real64`: per particle `x y z u v w ax ay az age` | each full snapshot (`nsave` / `tsave`), with the field snapshot of the same step |
 | `particle_restart_file` | same layout, latest state | overwritten at each full snapshot |
 | `fields/particle_count.dat` | CSV `istep,t,exited,deposited,reinjected,active` (counts since the previous row) | every `nmonitor` steps |
 | `particle_deposit_file` | CSV, one row `istep,t,` then the number of particles absorbed by the IBM in each streamwise cell since the previous row | IBM runs, every `nmonitor × particle_deposit_freq` steps |
