@@ -152,8 +152,6 @@ By default particles are liquid-only (`particle_rho_f = vof_rho_l`, viscosity `v
 
 #### Particles at the free surface (`particle_free_surface`)
 
-The particle model itself (tracers, drag, boundaries, output) is described in [Lagrangian Particles](Lagrangian-Particles).
-
 By default (`particle_free_surface = 0`) a particle that would end a step in the gas is put back and reflected, so it never leaves the liquid. With `particle_free_surface = 1` (needs `particle_mode = 1` and `vof_flow = 1`) a positively buoyant particle can leave the liquid, fly through the gas and fall back in:
 
 1. The phase at the particle is the liquid fraction `C` interpolated to its position: `C >= 0.5` is liquid, `C < 0.5` is gas.

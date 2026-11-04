@@ -15,7 +15,6 @@ A parallel finite-difference solver for the 3-D incompressible Navier–Stokes e
 | set up a case | [Input Parameters](Input-Parameters) and the [bundled Examples](Examples) |
 | understand the equations and discretisation | [Numerics](Numerics) |
 | simulate waves or an air–water interface | [Two-Phase VOF](Two-Phase-VOF) |
-| track tracers or inertial particles | [Lagrangian Particles](Lagrangian-Particles) |
 | make a signed-distance field for an immersed body | [Pre-Processing](Pre-Processing) |
 | post-process, animate, or use the ESEM inflow generator | [Tools](Tools) |
 | modify the code or run the consistency checks | [Development](Development) |
