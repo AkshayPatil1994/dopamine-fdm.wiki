@@ -44,7 +44,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `flat_wall_model_flag` | `0` | Wall model on flat y walls (and on z walls if `z_bc_type=1`): `0` no-slip DNS, `1` smooth log-law EQWM, `2` rough-z0 EQWM (y walls only; aborts with z walls). |
 | `z0_ylo, z0_yhi` | `0.0` | Momentum roughness length [m] of the bottom / top wall; mode 2 only, must be `>0` on every no-slip wall (aborts otherwise). |
 | `z0h_ylo, z0h_yhi` | `0.0` | Thermal roughness length [m]; only for `T_bc_bot/top=2`. |
-| `advection_scheme` | `0` | `0` skew-symmetric (energy-conserving, less ringing at sharp IBM gradients), `1` pure divergence-form central, `2` skew-symmetric plus upwind-biased dissipation of order `adv_order` (see Numerics, convective term; damps grid-scale ringing at sharp bodies; single phase only). |
+| `advection_scheme` | `0` | `0` skew-symmetric (less ringing at sharp IBM gradients; not strictly energy-conserving on the MAC grid, see Numerics), `1` pure divergence-form central, `2` skew-symmetric plus upwind-biased dissipation of order `adv_order` (see Numerics, convective term; damps grid-scale ringing at sharp bodies; single phase only). |
 | `wm_filter_mode` | `-1` | Temporal filter of the flat-wall EQWM input (Yang, Park & Moin 2017, PRF 2, 104601): `0` raw matching-height velocity, `1` first-order filter $u_f \leftarrow (1-\epsilon)u_f + \epsilon u$, $\epsilon = \Delta t/T_f$, $T_f$ = `wm_filter_Tf_fac`·$y_m/(\kappa u_\tau)$ (the paper's $T_i$), `-1` automatic: `1` with `flat_wall_model_flag > 0`, `z_bc_type = 0` and `vof_flow = 0`, else `0`. Not applied to IBM, VOF or z walls (explicit `1` there aborts). The filter state is written next to every full snapshot as `<snapshot>.wmf` and read back on restart (keep it with the snapshot; without it the filter re-seeds from the raw field). |
 | `wm_filter_Tf_fac` | `1.0` | Filter time scale in units of $T_i = y_m/(\kappa u_\tau)$. |
 | `adv_wall_layers` | `-1` | Cells next to a wall-modelled wall (`flat_wall_model_flag > 0`: both $y$ walls, and the $z$ walls of `z_bc_type=1`) that use the pure divergence form in every direction instead of the skew-symmetric blend. The skew-symmetric form is not momentum conserving where the gradients are under-resolved, so with a wall model the wall stress no longer balances the forcing (measured 0.70 to 0.88 of it at Re_τ 2000, first cell $y^+\approx 16$); with 6 or more layers it does. `-1` = automatic: `8` when `flat_wall_model_flag > 0` and `advection_scheme` is `0` or `2`, otherwise `0` (scheme 1 is already conservative). See Numerics §7.1. |
@@ -142,7 +142,7 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
-| `ic_type` | `1` | `1` log-law + noise; `2` linear/tent + noise; `3` zero mean + noise; `4` Reichardt channel profile (u_τ=√(\|dPdx\|Ly/2)) + structured waves; `5` inverse-linear (anti-tent, `Utarget` at walls) + noise, for fast transition; `6` Taylor–Green vortex of amplitude `Utarget` (analytic; needs `x_bc_type=0`, `y_bc_type=0`); `7` deterministic two-mode perturbation on uniform `Utarget` (ε₁=`noise_percent`/100, ε₂=0.04ε₁). |
+| `ic_type` | `1` | `1` log-law + noise; `2` linear/tent + noise; `3` zero mean + noise; `4` Reichardt channel profile (u_τ=√(\|dPdx\|Ly/2)) + structured waves; `5` inverse-linear (anti-tent, `Utarget` at walls) + noise, for fast transition; `6` Taylor–Green vortex of amplitude `Utarget` (analytic; needs `x_bc_type=0`, `y_bc_type=0`); `7` deterministic two-mode perturbation on uniform `Utarget` (ε₁=`noise_percent`/100, ε₂=0.04ε₁); `8` homogeneous isotropic turbulence: random-phase, discretely divergence-free field with a Passot–Pouquet spectrum, rms velocity `Utarget` per component (needs a fully periodic box; see `&HIT`). |
 | `Utarget` | `0.0` | Target bulk or centreline velocity [m/s] (vortex amplitude for type 6). |
 | `noise_percent` | `5.0` | Noise amplitude as % of `Utarget` (types 1–3, 5; ignored for 4 and 6). |
 | `restart` | `0` | `1` hot-start from `filein`. |
@@ -252,6 +252,19 @@ Actuator disk whose thrust is spread as a reaction force over `rhs_u/v/w`. Omit 
 
 All ranks read the path and thrust files independently (`#` and blank lines skipped).
 
+## HIT
+
+Homogeneous isotropic turbulence in a fully periodic box ([hit.f90](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/src/hit.f90)); omit the group otherwise. Every periodic direction has $N = n-2$ distinct points and period $(n-2)\,\Delta$ with $\Delta = L/(n-1)$ (a face count $n = N+2$ and $L = 2\pi (N+1)/N$ give a box of side exactly $2\pi$). Use `sgs_model=0` and `advection_scheme=1`: with the divergence-form convection the kinetic-energy budget $dK/dt = \epsilon_{in} - \epsilon$ closes to 0.4 % (`hit_budget_check`), the default skew-symmetric form gave a spurious energy gain of 1–2.5 % of $\epsilon$ at $\eta/\Delta \approx 0.5$.
+
+| Parameter | Default | Meaning / how to use |
+|---|---|---|
+| `hit_forcing` | `0` | `1` band-limited deterministic forcing (Lamorgese, Caughey & Pope 2005): $\hat f = \epsilon_{in}/(2E_b)\,\hat u$ on the solenoidal modes $0 < |n| \le$ `hit_kf`, with $E_b$ the energy of those modes; it injects exactly `hit_eps` per unit mass and never touches the mean. Evaluated every Runge-Kutta stage from separable direct sums over the forced modes (no FFT; on the GPU the sums run on the device). |
+| `hit_eps` | `1.0` | Injected power $\epsilon_{in}$ [m²/s³]. |
+| `hit_kf` | `2.5` | Forcing band, in units of the fundamental wavenumber $2\pi/P$ (cubic box assumed). |
+| `hit_stats` | `0` | `1` write `hit_stats.dat` every `nmonitor` steps: `step t TKE eps u_rms lambda Re_lambda eta eta/dx L T_e`, with $\epsilon = \nu\langle \partial_j u_i \partial_j u_i\rangle$ from the nine staggered gradients. |
+| `ic_kp` | `4.0` | `ic_type=8`: peak wavenumber of the spectrum $E \propto k^4 \exp(-2k^2/k_p^2)$ (fundamental units); modes up to $2.5 k_p$ (at most $N/3$). |
+| `ic_seed` | `1` | `ic_type=8`: seed of the phases. The generator is a built-in Lehmer sequence, so the field is identical for every compiler and rank count. |
+
 ## PARTICLES
 
 Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/dopamine-fdm/blob/main/src/particles.f90)). Omit to disable. Inertial particles take gravity from `grav` and the viscosity from `nu` (`&PHYSICS`); `sgs_particle_model=1` needs `sgs_model /= 0` and `particle_boussinesq_coupling=1` needs `boussinesq_flag >= 1` (both abort otherwise); `particle_added_mass` and `particle_brownian` need `particle_mode=1`. `particle_diam/rho/rho_f` are independent of the `&SEDIMENT` `d_s/rho_s/rho_f`. Particle switches set while `particles_active=0` are listed in a warning. With `vof_flow=1` the particles are liquid-only by default: they must be seeded below the free surface and are reflected when a step would take them into the gas. `particle_free_surface=1` (inertial particles only) lets buoyant particles leave the liquid, fly through the gas under gravity alone (no drag, gas velocity or SGS velocity) and re-enter it; see [Two-Phase-VOF.md](Two-Phase-VOF) section 1.8.
@@ -275,7 +288,7 @@ Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/d
 | `particle_restart_load` | `1` | With `restart=1`: `1` read particles, `0` seed fresh. |
 | `particle_mode` | `0` | `0` tracer; `1` inertial (Schiller–Naumann drag + gravity from `grav` in `&PHYSICS`). |
 | `particle_diam, particle_rho, particle_rho_f` | `1e-4`, `2650`, `1000` | Diameter [m], particle and fluid density [kg/m³] (inertial). |
-| `particle_added_mass` | `0` | `1` local added-mass approximation. |
+| `particle_added_mass` | `0` | `1` local added-mass approximation (adds $\tfrac12(\rho_f/\rho_p)\,\partial_t u$ to the acceleration); `2` Maxey-Riley without Basset and Faxén terms: $dv/dt = \beta\,Du/Dt + (u-v)/\tau + (1-\beta)g$, $\beta = 3\rho_f/(\rho_f+2\rho_p)$, $\tau = (\rho_p+\rho_f/2)d^2/(18\mu)$ (with the Schiller-Naumann correction), $Du/Dt$ from the old/new field difference plus a central-difference $(u\cdot\nabla)u$ at the particle. Use `2` for buoyant (light) particles; no `particle_boussinesq_coupling` with it. |
 | `particle_brownian` | `0` | `1` Stokes–Einstein Brownian kick. |
 | `particle_temp_abs` | `293` | Temperature [K] for Brownian motion. |
 | `particle_ibm_bc(0:15)` | `2` | Per-solid-ID IBM collision: `1` absorb, `2` reflect (restitution `min(1, τ_p/particle_ibm_tau_crit)`), `3` reflect if the relative speed exceeds `particle_resuspend_ucrit`, else absorb. |
@@ -286,6 +299,7 @@ Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/d
 | `particle_deposit_file`, `particle_deposit_freq` | `'particle_deposit_x.csv'`, `10` | Deposition-rate CSV and its write interval in monitor reports. |
 | `sgs_particle_model` | `0` | `1` simplified isotropic Langevin SGS dispersion for LES. |
 | `particle_langevin_C0` | `2.1` | Kolmogorov constant of that model. |
+| `particle_init_fluid` | `0` | `1`: freshly seeded particles start at the local fluid velocity (default: at rest). Not applied on a particle restart. |
 
 ## VOF
 
@@ -335,12 +349,15 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
-| `wave_type` | `0` | `0` off; `1` linear; `2` Rienecker–Fenton stream function; `3` JONSWAP. |
+| `wave_type` | `0` | `0` off; `1` linear; `2` Rienecker–Fenton stream function; `3` JONSWAP; `4` elevation time series (`wave_series_file`). |
 | `wave_height, wave_period, wave_phase` | `0`, `1`, `0` | Types 1–2. A warning is printed if `wave_height` (or `wave_Hs`) is set with `wave_type=0`. |
 | `wave_sf_n` | `16` | Fourier order (type 2). |
 | `wave_current_mode` | `1` | `1` zero mean volume flux (closed flume); `2` zero mean Eulerian velocity. |
 | `wave_Hs, wave_Tp, wave_gamma` | `0`, `1`, `3.3` | JONSWAP significant height, peak period, peak enhancement. |
 | `wave_nfreq, wave_seed` | `200`, `12345` | JONSWAP components and phase seed. |
+| `wave_series_file` | `''` | Type 4: text file, columns `t eta` (`#` and blank lines skipped, `t` strictly increasing): the surface elevation at the inlet at simulation time `t`. The mean is removed; components use finite-depth dispersion in `vof_level`. |
+| `wave_series_pad, wave_series_taper` | `1`, `0` | Type 4: zero padding as a multiple of the record length (the decomposition is periodic, so the record repeats after the padded length), and Tukey taper fraction at each end (`[0, 0.5)`; 0 reproduces the record exactly, a sharp start or end leaks high frequencies). |
+| `wave_series_fmin, wave_series_fmax` | `0`, `0` | Type 4 band [Hz]; `fmax = 0` keeps wavelengths of at least 20 cells. |
 | `wave_gen_len, wave_abs_len` | `0` | Generation (inlet) and absorption (outlet) zone lengths [m]. |
 | `wave_relax_rate` | `20` | Relaxation rate [1/s] at full strength. |
 | `wave_ramp_time` | `0` | Start-up ramp [s]. |
