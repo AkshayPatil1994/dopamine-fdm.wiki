@@ -460,6 +460,53 @@ to each closed face, and the viscous column is the wall stress the flow receives
 impulse of the load equals the momentum lost by the fluid (checked to 1% on the plate). The IBM-impulse columns are NaN for these methods.
 The load and the flow close the same faces (either neighbouring cell has $\phi < 0$).
 
+### 7.1c Surface-aligned staircase wall model (`ibm_wm_mode = 1`)
+
+On a sloped staircase the edge-wise stress of §7.1b sees the first-cell velocity in the step corners, where the flow is sheltered, and evaluates
+the log law along the grid axes at half a cell. On the 45° stoss of a foredune ($\Delta = 1$ m) it applied 0.1 to 0.5 times the upstream stress
+where the log law at 2 m above the surface and RANS give 2.3 to 2.7 times; the riser pressure took the drag instead, as for a sawtooth roughness
+of the cell size. `ibm_wm_mode = 1` treats the true
+surface (the SDF $\phi$) as the wall and the staircase only as the boundary of mass and pressure:
+
+- **Wall cells**: every fluid cell with a solid face-neighbour. Its normal is $\mathbf{n} = \nabla\phi/|\nabla\phi|$, its foot point
+  $\mathbf{x}_B = \mathbf{x}_c - \phi\,\mathbf{n}$, and its share of the true surface $A = \sum_f A_f |n_{d(f)}|$ over its closed faces, with
+  $\mathbf{n}$ evaluated at each face (one-sided difference across it). Over a period of a planar staircase this sum is the exact area; the
+  stair faces themselves overstate it by $1/\max|n_d|$ (34 % at 26.6°, 41 % at 45°). In a concave corner each face keeps its own wall's normal.
+- **Sample**: $\mathbf{u}$ is interpolated trilinearly (per staggered component) at $\mathbf{x}_B + d\,\mathbf{n}$, $d$ = `ibm_wm_dm`;
+  a stencil that touches a closed face is moved outward in quarter-cell steps (up to one cell, else the cell-centre velocity at $d=\phi$ is used,
+  reported at start-up). The tangential part $\mathbf{u}_t = \mathbf{u} - (\mathbf{u}\cdot\mathbf{n})\mathbf{n}$ gives $u_\tau$ from the
+  log law of §7.2 (`ibm_z0`) and the stress $\boldsymbol\tau_w = u_\tau^2\,\mathbf{u}_t/|\mathbf{u}_t|$.
+- **Force**: the closed-edge fluxes are set to zero and $-\boldsymbol\tau_w A$ is added as a momentum source, each component split equally
+  between the cell's open faces of that component (faces on a non-periodic domain boundary excluded). The total force is exactly
+  $\boldsymbol\tau_w A_{true}$ along the local tangent; on a flat wall it is the edge flux of `ibm_wm_mode = 0`.
+- **Log-layer mismatch**: $d$ of 1.5 to 3 cells (Kawai & Larsson 2012), optionally with the temporal filter `ibm_wm_Tf_fac`.
+
+The riser pressure is unchanged: the staircase still carries form drag along the surface. The dump (`ibm_tau_*`) measures it per column
+(the tangential part of the pressure force over $A_{true}$), so the split between wall shear and stair drag can be checked.
+Checks: `ibm_tilted_plates` (exact $A_{true}$ and normals on periodic plates at 26.6° and 45°, dump = `ibm_forces.csv`, 1 = 4 ranks) and the
+parity and restart tests of `ibm_stair_wm1_small`. With `ibm_wm_mode = 0` the solution is unchanged bit for bit.
+
+**Limitation: stair form drag on smooth slopes.** On periodic tilted plates at fixed forcing
+(z0/Δ = 5·10⁻⁴, Δ = H/32) the bulk velocity is 0.43, 0.38 and 0.39 of the flat value at 11.3°, 26.6° and 45°, and only 10–14 % of
+the drag is wall-model shear. The rest is staircase form drag. The wall model therefore sees a near-wall flow that is too slow, and $\tau_w$ is
+far too low. This is a property of the staircase, independent of the wall model. It is expected to matter less for rough surfaces
+(larger z0/Δ) and is absent on grid-aligned geometry.
+
+**Slippery staircase (`ibm_wm_slip = 1`, experimental).** At every stage, the right-hand side of each closed stair face (minus the
+mean forcing) is the momentum that the stage zeroing deletes. Per wall cell, these donors are summed with their control volumes into
+$\mathbf{D}$. The tangential part $\mathbf{D} - (\mathbf{D}\cdot\mathbf{n})\mathbf{n}$ is returned to the cell's open faces in the
+same way as the wall-model force. The normal part stays deleted (impermeability). The return is bounded by what was removed. On
+grid-aligned walls the deleted momentum is normal, so the return is zero there. This is the momentum-form counterpart of the free-slip
+staircase of ocean C-grid models (Adcroft & Marshall 1998). The donor halos are filled by the seam exchange and the periodic wrap.
+
+Results on the same plates, restarted from the mode-1 fields:
+- **45°:** $U_b$ recovers to 0.57 of flat, still rising, and the wall-model share rises to 0.59.
+- **11.3° and 26.6°:** $U_b$ is 0.44 and 0.42 of flat. Here the stair drag is mostly stagnation pressure on the risers, which slip
+  leaves untouched.
+- **Aligned cube array:** $U_b$ changes by +2 %, within run-to-run scatter.
+
+Checks: parity of `ibm_stair_slip_small` (1 = 4 ranks, CPU = GPU). With `ibm_wm_slip = 0` the solution is unchanged bit for bit.
+
 ### 7.2 Log-law Newton iteration
 
 The friction velocity $u_\tau$ is obtained by a Newton iteration on the log-law /
@@ -773,6 +820,14 @@ $$F(n_\text{last}) \leftarrow F(n_\text{last}) - C\bigl[F(n_\text{last}) - F(n_\
 which discretises $\partial F/\partial t + U_c\partial F/\partial x = 0$ by
 first-order upwinding; clamping $C$ to $[0,1]$ keeps the update stable and avoids
 pulling from outside the domain under local backflow.
+
+### 11.3 Time-varying mean inflow and cell perturbation inflow
+
+`inflow_mean_file` (types 0 and 1) replaces the steady inlet mean by a table of $U(y,t)$ and $T(y,t)$, linearly interpolated in $t$ and $y$ and clamped at both ends; with a recycled precursor (`inflow_type = 2`, `inflow_recycle_mean = 1`) the inlet is this mean plus the donor fluctuation (donor minus its $z$-mean first frame), so the mean follows the table while the turbulence comes from the precursor slice, which is itself limited to the constant forcing of its own run.
+
+The **cell perturbation method** (CPM, `&CPM`) triggers resolved turbulence without a precursor: every perturbation interval $t_p = \Gamma\, n_x \Delta x / U_w$ ($U_w$ the weakest table wind at the second cell centre) a random potential temperature $\tilde\theta \in [-\tilde\theta_{pm}, \tilde\theta_{pm}]$ is added to the first $n_x$ cells behind the inlet, up to $0.9 z_i$, constant over $8\times 8$ columns and independent on every level. The amplitude follows from the perturbation Eckert number $Ec = U_g^2/(c_p \tilde\theta_{pm}) = 0.2$, with $U_g$ the mean wind at $1.1 z_i$; buoyancy converts the perturbation into velocity fluctuations (hence `boussinesq_flag = 1`, also for neutral flows). The draws are a hash of (seed, global block, event), identical for every rank layout and across restarts. Cells within `cpm_ibm_margin` cells of an IBM body are not perturbed; a mostly blocked zone stops the run at start-up. Validation against a periodic precursor: [Examples](Examples#cell-perturbation-inflow-examplescpm_inflow).
+
+> **References:** Muñoz-Esparza, D., Kosović, B., Mirocha, J. & van Beeck, J. (2014). *Bridging the transition from mesoscale to microscale turbulence in numerical weather prediction models*. Boundary-Layer Meteorol. 153, 409–440. DOI: [10.1007/s10546-014-9956-9](https://doi.org/10.1007/s10546-014-9956-9). Muñoz-Esparza, D. & Kosović, B. (2018). Mon. Wea. Rev. 146(6) (non-neutral). Lee, G., Muñoz-Esparza, D., Yi, C. & Choe, H.J. (2019). *Application of the cell perturbation method to large-eddy simulations of a real urban area*. J. Appl. Meteorol. Climatol. DOI: [10.1175/JAMC-D-18-0185.1](https://doi.org/10.1175/JAMC-D-18-0185.1). Connolly, A. et al. (2021). Atmosphere 12, 55. DOI: [10.3390/atmos12010055](https://doi.org/10.3390/atmos12010055).
 
 ## 12. Initial conditions
 

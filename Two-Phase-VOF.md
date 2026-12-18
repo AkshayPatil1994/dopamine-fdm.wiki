@@ -110,9 +110,12 @@ signed distance (the faces the IBM zeroes or overwrites), a cell is a solid cell
   velocities of the IBM are not touched by the projection);
 * the **transporting velocity** is projected with a tight PCG on the same masked operator (the fast solver cannot honour the
   mask), so no liquid or momentum crosses the body and the liquid volume of the fluid region is conserved to round-off;
-* the liquid fraction of the solid cells is a zero-gradient continuation (mean of the active 26 neighbours), so the reconstruction,
-  the face densities and the curvature next to the body see a wall-like state; the transport never changes it. There is **no
-  contact-angle model**;
+* the liquid fraction of the solid cells is a zero-gradient continuation along each row (a solid cell takes the mean of the filled
+  cells of its own row among its 3x3 in-row neighbours, repeated until the body is filled), so the reconstruction, the face
+  densities and the curvature next to the body see a wall-like state; the transport never changes it. A mean over rows would put
+  a different value in the waterline row of the body than the fluid next to it, tilt the reconstructed normal and drive a gas
+  flow in still water where the waterline meets a solid (`vof_ibm_cap_still`, `vof_ibm_beach_still`, `vof_ibm_beach_sigma`). The
+  passes run only on the rows near the interface. There is **no contact-angle model**;
 * the hydrostatic row-mean reference density and all global diagnostics (`vof_diag.dat` volume, interface cells, pressure jump,
   shape error) exclude solid cells.
 
@@ -132,7 +135,7 @@ extrapolated to the face. The load faces are the faces closed in the solver. The
 For a numerical wave flume use `x_bc_type = 1` (inlet at x = 0, convective outlet), `inflow_type = 3` and the [`&WAVES`](Input-Parameters#waves)
 namelist. `waves.f90` provides the target elevation and velocity of a long-crested wave travelling in +x over the still-water depth
 `vof_level`: `wave_type = 1` linear (Airy), `2` Rienecker–Fenton stream function (`wave_sf_n` Fourier terms), `3` JONSWAP sum of
-`wave_nfreq` linear components with seeded random phases, finite-depth dispersion and Wheeler stretching, `4` an elevation record
+`wave_nfreq` linear components with seeded random phases, finite-depth dispersion and Wheeler stretching, `5` a solitary wave (below), `4` an elevation record
 `η(t)` at the inlet (`wave_series_file`). Type 4 FFTs the record (zero-padded, mean removed) into linear components
 (`ω = 2πf`, `k` from the finite-depth relation `ω² = g k tanh(kd)`, the same velocity as type 3 with Wheeler stretching, so `v = 0` at the bed), keeping the bins in `[wave_series_fmin, wave_series_fmax]` above 0.1 % of
 the peak amplitude (at most 4096). The inlet therefore reproduces the record at x = 0 and the components propagate dispersively into the
@@ -148,6 +151,10 @@ toward the target wave (generation) or still water (absorption) with weight `1 �
 `s = (exp(r^3.5) − 1)/(e − 1)`, `r` the normalised position in the zone. The liquid volume added by the zones and through the
 boundaries is tallied separately (columns 22 and 23 of `vof_diag.dat`) so that the ledger
 `V − V₀ = bnd + relax` closes to round-off-plus-solver error. Surface-elevation gauges (`wave_gauge_x`) are written to `vof_gauges.dat`.
+
+**Waves on a current.** `current_type > 0` adds a throughflow to the water at the inlet and as the absorption-zone target; the air carries only the return flow of the wave. The waves are generated at the Doppler-shifted wave number, `(ω − k U)² = g k tanh(kd)` with `U = current_U`, and with the intrinsic frequency `ω − k U` in the orbital velocity (the stream function takes `U` as its mean flow and needs `current_type = 1`). For a uniform current over a uniform depth the wave height needs no correction along the flume: `wave_height` is the height at the inlet and in the interior (`vof_wave_current`: measured k within 0.7 % of the Doppler value, 4.15 1/m without the shift, gauge amplitudes 0.0193–0.0198 for H/2 = 0.02). For a sheared current (`current_type` 2, 3) the wave is the linear wave of the depth-mean current superposed on the profile, which neglects the wave-shear interaction (vorticity), so wavelength and height are approximate. A log-law current of depth mean 0.2 m/s over a rough bed (`flat_wall_model_flag = 2`, `z0 = 1 mm`) kept its depth mean within 2 % and its local profile within 5 % over 20 s of a 6 m flume (x < 3 m), so no forcing is added to sustain the current there; longer flumes lose the current to bed friction.
+
+**Solitary wave.** `wave_type = 5` sends a single solitary wave of height `wave_height` into still water of depth `vof_level`: the third-order solution in `ε = H/d` (Grimshaw 1971; η and the celerity `c² = g d (1 + ε − ε²/20 − 3ε³/70)` as published, the velocity rederived from potential flow with the kinematic and Bernoulli surface conditions, `v` from continuity so the target is divergence-free). The crest starts upstream, at `η(0, 0) = 10⁻³ H`, so the wave enters from rest without a ramp; the crest time at `x = 0` is printed at start-up. At each station the water velocity is scaled so the flux is exactly `c η`, the flux of a permanent form moving into still water: a flux that does not match the rise of the surface at the Dirichlet inlet radiates spurious waves. `wave_ramp_time` and currents are rejected, `H/d ≥ 0.78` aborts and `H/d > 0.5` warns (the truncated profile sheds a tail). Resolve `H` with about 10 cells and the length `d/α` (`α ≈ √(3ε/4)`) with about 30; the absorption zone does not absorb a solitary wave well, so measure before it reaches the outlet or close the flume with a wall. `vof_solitary` (H/d = 0.3, dx = 1/32 m, dy = 1/80 m, no generation zone): crest 1.3–1.7 % below H at x = 1–9 m, celerity 0.6 % below the third-order value, tail behind the crest below 0.5 % of H, identical on 4 CPU ranks and the GPU.
 
 ### 1.8 Scalars, Boussinesq temperature and particles
 
@@ -366,7 +373,11 @@ convergence of the plunge geometry with N have not been done.
 * **Interface-cell velocity.** A CV that holds both phases has one mass-weighted velocity, so the first gas row above a moving
   interface carries an O(1) relative error that does **not** converge with N (the bulk gas error converges at first order); peak
   velocities in the one-to-two cells around the interface are 1.5–2.5 × the wave orbital velocity and sensitive to round-off. This
-  is a property of one-fluid sharp-interface methods; a fix would need phase-aware velocities in mixed cells.
+  is a property of one-fluid sharp-interface methods; a fix would need phase-aware velocities in mixed cells. Measured on the
+  standing wave (a = 0.02): the gas above the first row is the exact irrotational solution with the interface displaced upward by
+  1.1 / 1.4 / 1.7 cells at N = 32 / 64 / 128, so the gas amplitude is too large by 1.23 / 1.15 / 1.09, and the tangential velocity
+  changes sign across that sheet. The error does not depend on the time step (0.05–0.4 CFL), `vof_adv_iters`, the momentum scheme,
+  the refill blend, `vof_inertia`, surface tension or the PCG tolerance (`vof_geo_density = 0` is far worse, 6 against 1.3 a ω).
 * **Density ratio ≥ 1e5.** Forward Euler with small sub-steps is used; a uniform stream through a drop stays clean to 1e-12 for 1e3
   and 1e4, but at ≥ 1e5 the error grows slowly (1e-12 → 1e-10 over ≈ 10 s).
 * **Thin sheets** (thinner than a cell): the geometric density and the PLIC reconstruction are not valid there (Enright test).

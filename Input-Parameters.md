@@ -12,7 +12,7 @@ All settings live in the Fortran namelist file `input_parameters` (read from the
 - A default of **required** means there is none: set it. Lengths are in metres, times in seconds, temperatures in K. There is no explicit density: pressure gradients and thrusts are kinematic (divided by density).
 - Quick start: the "Recipes" section at the end lists the few parameters to change for common cases.
 
-Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [BOUNDARY_CONDITIONS](#boundary_conditions) · [INFLOW](#inflow) · [IBM](#ibm) · [INITIAL_CONDITIONS](#initial_conditions) · [IO](#io) · [SEDIMENT](#sediment) · [BOUSSINESQ](#boussinesq) · [STATISTICS](#statistics) · [UAV](#uav) · [PARTICLES](#particles) · [VOF](#vof) · [WAVES](#waves) · [Recipes](#recipes) · [Time-averaged output](#time-averaged-statistics-output) · [RSB output](#rsb-output-files)
+Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [BOUNDARY_CONDITIONS](#boundary_conditions) · [INFLOW](#inflow) · [IBM](#ibm) · [INITIAL_CONDITIONS](#initial_conditions) · [IO](#io) · [SEDIMENT](#sediment) · [BOUSSINESQ](#boussinesq) · [CPM](#cpm) · [STATISTICS](#statistics) · [UAV](#uav) · [PARTICLES](#particles) · [VOF](#vof) · [WAVES](#waves) · [Recipes](#recipes) · [Time-averaged output](#time-averaged-statistics-output) · [RSB output](#rsb-output-files)
 
 ## DOMAIN
 
@@ -72,7 +72,7 @@ Contents: [DOMAIN](#domain) · [PHYSICS](#physics) · [NUMERICS](#numerics) · [
 | `cfl_safety` | `0.9` | Safety factor on the `dt` update (adaptive). |
 | `dt_min, dt_max` | `1e-10`, `1e10` | Bounds on `dt` (adaptive). |
 | `pcg_precond` | `-1` | Preconditioner of the variable-density PCG of the two-fluid solver (`vof_flow≥1`): `0` fast Poisson solver, `1` mask-aware multigrid (needs y walls), `-1` automatic (1 with y walls, else 0). GPU: `vof_flow≥1` needs 1. |
-| `mg_cycle` | `-1` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; about 1.5× fewer PCG iterations for ~15 % more work per cycle), `3` three visits, `-1` automatic (W on CPU builds, V on GPU builds, where the two cost the same). |
+| `mg_cycle` | `-1` | Multigrid cycle of the `pcg_precond=1` preconditioner: `1` V-cycle, `2` W-cycle (the coarse level is visited twice; about 1.5× fewer PCG iterations for ~15 % more work per cycle), `3` three visits, `-1` automatic (W on CPU builds below 128 ranks, V from 128 ranks, where the coarse-level latency of the W-cycle dominates the step, and on GPU builds, where the two cost the same). |
 | `mg_smooth_deg` | `4` | Degree of the Chebyshev smoother of the multigrid on every level but the coarsest. |
 
 ## BOUNDARY_CONDITIONS
@@ -94,9 +94,10 @@ Used when `x_bc_type=1`; omitted = `inflow_type=0`.
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
 | `inflow_type` | `0` | `0` uniform flow `U=inflow_Uconst`; `1` synthetic eddy method (SEM) from `inflow_profile_file`; `2` recycled precursor slice; `3` wave inlet of the two-fluid solver (see `&WAVES`). |
-| `inflow_Uconst` | `0.0` | Uniform velocity [m/s] (type 0). |
+| `inflow_Uconst` | `0.0` | Uniform velocity [m/s] (type 0); ignored when `inflow_mean_file` is set. |
 | `inflow_profile_file` | `'inflow_profile.dat'` | Type 1 profile, rows sorted by increasing y (`#` and blank lines skipped, values outside the range clamped): `y U V W uu vv ww uv [uw vw]` [m, m/s, m²/s²]; only y, U, uu, vv, ww, uv are used (uw=vw=0). |
 | `inflow_temperature_file` | `''` | Optional `y T` mean-temperature profile (needs `boussinesq_flag=1`); empty = uniform `T_ref`. |
+| `inflow_mean_file` | `''` | Optional time-varying mean inflow for `inflow_type` 0/1: rows `t y U T`, one block of equal `t` per time with the same `y` grid in every block. Linear in `t` and `y`, clamped at both ends. Replaces `inflow_Uconst` / the profile `U` / `inflow_temperature_file` (`T` is used only with `boussinesq_flag=1`). |
 | `sem_profile_format` | `0` | `0` Reynolds-stress file above; `1` wind-tunnel file `z U Iu Iv Iw [length scales]` (length scales from mixing-length theory if absent; ESEM only). |
 | `sem_Lscale_ratio_y, sem_Lscale_ratio_z` | `0.3`, `0.2` | Fallback Loy/Lox, Loz/Lox when a format-1 length-scale column lacks them. |
 | `sem_n_eddies` | `200` | Eddies in the virtual box: more = richer turbulence, proportionally more cost; not needed for stability. |
@@ -115,6 +116,7 @@ Used when `x_bc_type=1`; omitted = `inflow_type=0`.
 | `inflow_recycle_t_offset` | `0.0` | Donor time = `t` + offset (start partway into the donor record). |
 | `inflow_recycle_shift_z` | `1` | At each wrap apply a random circular z-shift (avoids a phase-locked periodic mode). Needs `inflow_recycle_loop=1`. |
 | `inflow_recycle_seed` | `12345` | Seed of that shift (restart-safe). |
+| `inflow_recycle_mean` | `0` | `1` (type 2 with `inflow_mean_file`): inlet U and T = table mean at `t` + donor fluctuation (donor minus its z-mean first frame), so the mean follows the table while the turbulence comes from the precursor. V and W stay the donor values. |
 
 Producing a donor slice: in the donor run set in `&STATISTICS` `n_slices=1, slice_dir(1)='x', slice_pos(1)=<x>, slice_comps(1)='UVW', slice_fileout(1)='fields/recycle_slice'`. The slice holds cell-centre values, so V and W are imposed slightly off their staggered faces. If `boussinesq_flag` or `sediment_flag` is on, `slice_comps` must also contain `T` / `C` or the run aborts (`T` otherwise falls back to `inflow_temperature_file` / `T_ref`; `C` to `C_ref`). The `sem_*` settings are unused for type 2. Details: [Numerics §11](Numerics#11-streamwise-inflowoutflow-bc-x_bc_type--1).
 
@@ -136,6 +138,13 @@ Ghost-cell or staircase immersed boundaries from a precomputed signed-distance f
 | `ks, nks` | required for `grid_type` 5–7 | Roughness sublayer height [m] and number of uniform cells in it. |
 | `nsampling` | `0` | IBM force output interval (`0` off). |
 | `ibm_surface_nsampling` | `0` | Interval of surface-field dumps (pressure, pressure/viscous force) to `ibm_surface/surface.<step>.bin` (`0` off). |
+| `ibm_tau_nsampling` | `0` | Staircase IBM only (`ibm_method=1`, `ibm_wall_model_flag=1`): every N steps write, per (x,z) column, the applied wall-model shear force, the staircase pressure force (both on the body, kinematic) and the velocity sampled `ibm_wm_dm` along the surface normal to `<ibm_tau_fileout>.bin`, plus once `<ibm_tau_fileout>_geom.bin` (tread/riser areas, normal, true surface area, sampling distance). Column sums equal the viscous and pressure columns of `ibm_forces.csv`. Big-endian, float32 fields; reader `dopamine_post.ibm_tau`. `0` off. |
+| `ibm_tau_interval` | `0.0` | As `ibm_tau_nsampling` but every `ibm_tau_interval` time units (`0` off). |
+| `ibm_tau_fileout` | `'ibm_tau/tau'` | Output base name of the column stress dump. |
+| `ibm_wm_mode` | `0` | Staircase wall model (`ibm_method=1`, `ibm_wall_model_flag=1`, single phase): `0` log law per closed edge from the first-cell velocity along the grid axes; `1` log law from the velocity sampled `ibm_wm_dm` from the true surface along the SDF normal, applied as the force $\tau_w A_{true}$ along the local tangent in each near-wall cell (no shear on the stair faces). Use `1` on sloped terrain (Numerics §7.1c). |
+| `ibm_wm_dm` | `0.0` | Sampling distance [m] of `ibm_wm_mode=1` and of the stress dump; `≤0` = 1.5·max(dx, dz). A sample point whose stencil touches a closed face is moved outward in quarter-cell steps, so the effective minimum is about one cell normal to the wall. |
+| `ibm_wm_Tf_fac` | `0.0` | `ibm_wm_mode=1`: `>0` filters the sampled velocity in time, $T_f$ = `ibm_wm_Tf_fac`·d/(κ u_τ) (Yang, Park & Moin 2017), once per step; the state is saved next to each snapshot as `.ibmf` and read on restart. `0` off. |
+| `ibm_wm_slip` | `0` | Experimental, needs `ibm_wm_mode=1` and `ibm_pressure=2`. `1` returns the tangential part of the momentum deleted at the closed stair faces to the near-wall cells (slippery staircase). It reduces the staircase form drag on steep slopes, but not on shallow ones, where the drag is riser pressure (Numerics §7.1c). `0` off. |
 | `smooth_ibm` | `0` | Jacobi smoothing passes on `phi` before the ghost lists are built; rounds sharp SDF corners to avoid Gibbs ringing. |
 
 ## INITIAL_CONDITIONS
@@ -197,6 +206,27 @@ Temperature transport with buoyancy in the y-momentum equation (gravity along �
 
 Immersed-body and inflow thermal conditions are set in `&IBM` and `&INFLOW`.
 
+
+## CPM
+
+Cell perturbation method (Muñoz-Esparza et al. 2014/2015; Lee et al. 2019, JAMC): random potential-temperature perturbations behind the inlet trigger resolved turbulence without a long fetch. The perturbation is uniform in `[-θpm, θpm]`, constant over `cpm_bx × cpm_bz` columns of one level (`cpm_by` levels), added to the first `cpm_nx` cells behind the inlet up to `0.9·cpm_zi`. Defaults follow Connolly et al. (2021): 8×8 cells, 3 cells (24 points) wide, `Γ = 0.75`, `Ec = 0.2`. Needs `x_bc_type=1`, `boussinesq_flag=1` and `inflow_type` 0, 1 or 2 (neutral runs use a uniform `T_ref`, T in K). The draw depends only on (seed, global block, event), so it is identical for any rank layout and across restarts.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `cpm_active` | `0` | `1` enable. |
+| `cpm_nx` | `24` | Zone thickness in cells from the inlet. |
+| `cpm_bx`, `cpm_by`, `cpm_bz` | `8, 1, 8` | Block size in cells (x, y, z). |
+| `cpm_zi` | `0` | Boundary-layer height [m] above the bottom wall; `<=0` means `Ly/2`. |
+| `cpm_Ec`, `cpm_cp` | `0.2`, `1004.6` | Perturbation Eckert number and heat capacity: `θpm = U_g²/(cp·Ec)`. |
+| `cpm_Ug` | `0` | `U_g` [m/s]; `<=0` uses the mean inflow wind at `1.1·cpm_zi` (follows `inflow_mean_file` in time). |
+| `cpm_theta_amp` | `0` | `>0` sets `θpm` [K] directly. |
+| `cpm_Gamma` | `0.75` | Perturbation time scale `Γ`: interval `Γ·cpm_nx·dx/U_w`, `U_w` the weakest mean inflow wind at the second cell centre over the whole `inflow_mean_file` (fixed for the run, so restarts are exact). |
+| `cpm_interval` | `0` | `>0` sets the interval [s] directly. |
+| `cpm_seed` | `12345` | Seed of the block draws. |
+| `cpm_ibm_mode` | `0` | IBM bodies in the zone: cells with `phi < cpm_ibm_margin` cells are not perturbed and reported at start-up. `0` stop (every rank, with an error message) if more than `cpm_ibm_max_frac` of the zone is masked; `1` stop if any cell is masked; `2` mask only. |
+| `cpm_ibm_margin` | `2.0` | Distance from the body [cells] inside which cells are not perturbed. |
+| `cpm_ibm_max_frac` | `0.5` | Masked fraction of the zone above which `cpm_ibm_mode=0` stops the run. |
+
 ## STATISTICS
 
 Time-averaged statistics, Reynolds-stress budget and probes. Omit to disable.
@@ -217,7 +247,7 @@ Time-averaged statistics, Reynolds-stress budget and probes. Omit to disable.
 | `slice_interval` | `0.0` | Time between slice outputs when `slice_freq<0`; the first is due one interval after the start time. |
 | `slice_dir(n)` | `'z'` | Normal direction `'x'`, `'y'` or `'z'`. |
 | `slice_pos(n)` | `0.0` | Position along the normal [m]. |
-| `slice_comps(n)` | `'UVW'` | Any of `U V W P T C` concatenated (`T` needs Boussinesq, `C` needs sediment; dropped with a warning otherwise). |
+| `slice_comps(n)` | `'UVW'` | Any of `U V W P T C A` concatenated (`T` needs Boussinesq, `C` needs sediment, `A` is the VOF fraction and needs `vof_active=1`; dropped with a warning otherwise). Columns are always written in the order `U V W P T C A`; the meta `comps` lists the columns actually written. |
 | `slice_fileout(n)` | `'slice'` | Base path. Writes `.bin` (appended `(ncomp,n1,n2)` big-endian float64 per output), `_meta.txt` and `_times.bin` (exact time of each snapshot, used by `inflow_type=2`). Cell-centre values; (n1,n2) = (ny,nz) for x-normal, (nx,nz) for y-normal, (nx,ny) for z-normal. |
 | `n_lines` | `0` | Number of 1-D line probes (max 30). |
 | `line_freq` | `100` | Output interval in steps (shared). Negative: write every `line_interval` time units instead. |
@@ -286,8 +316,9 @@ Lagrangian point particles ([particles.f90](https://github.com/AkshayPatil1994/d
 | `particle_max_age` | `1e30` | Maximum particle age [s]. |
 | `particle_restart_file` | `'particles_restart'` | Particle restart file. |
 | `particle_restart_load` | `1` | With `restart=1`: `1` read particles, `0` seed fresh. |
-| `particle_mode` | `0` | `0` tracer; `1` inertial (Schiller–Naumann drag + gravity from `grav` in `&PHYSICS`). |
+| `particle_mode` | `0` | `0` tracer (Kutta RK3 with the velocity quadratically interpolated in time through the last three steps: third order in dt, linear on the first step, no extra input); `1` inertial (Schiller–Naumann drag + gravity from `grav` in `&PHYSICS`; the field is frozen at the end of the step, first order in dt). |
 | `particle_diam, particle_rho, particle_rho_f` | `1e-4`, `2650`, `1000` | Diameter [m], particle and fluid density [kg/m³] (inertial). |
+| `particle_stokes_drag` | `0` | `1` drops the Schiller-Naumann correction (linear Stokes drag, as in point-particle theory and most DNS references). |
 | `particle_added_mass` | `0` | `1` local added-mass approximation (adds $\tfrac12(\rho_f/\rho_p)\,\partial_t u$ to the acceleration); `2` Maxey-Riley without Basset and Faxén terms: $dv/dt = \beta\,Du/Dt + (u-v)/\tau + (1-\beta)g$, $\beta = 3\rho_f/(\rho_f+2\rho_p)$, $\tau = (\rho_p+\rho_f/2)d^2/(18\mu)$ (with the Schiller-Naumann correction), $Du/Dt$ from the old/new field difference plus a central-difference $(u\cdot\nabla)u$ at the particle. Use `2` for buoyant (light) particles; no `particle_boussinesq_coupling` with it. |
 | `particle_brownian` | `0` | `1` Stokes–Einstein Brownian kick. |
 | `particle_temp_abs` | `293` | Temperature [K] for Brownian motion. |
@@ -349,10 +380,10 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 
 | Parameter | Default | Meaning / how to use |
 |---|---|---|
-| `wave_type` | `0` | `0` off; `1` linear; `2` Rienecker–Fenton stream function; `3` JONSWAP; `4` elevation time series (`wave_series_file`). |
-| `wave_height, wave_period, wave_phase` | `0`, `1`, `0` | Types 1–2. A warning is printed if `wave_height` (or `wave_Hs`) is set with `wave_type=0`. |
+| `wave_type` | `0` | `0` off; `1` linear; `2` Rienecker–Fenton stream function; `3` JONSWAP; `4` elevation time series (`wave_series_file`); `5` solitary wave of height `wave_height` (no ramp, no current, `H/d < 0.78`). |
+| `wave_height, wave_period, wave_phase` | `0`, `1`, `0` | Types 1–2; type 5 uses `wave_height` only. A warning is printed if `wave_height` (or `wave_Hs`) is set with `wave_type=0`. |
 | `wave_sf_n` | `16` | Fourier order (type 2). |
-| `wave_current_mode` | `1` | `1` zero mean volume flux (closed flume); `2` zero mean Eulerian velocity. |
+| `wave_current_mode` | `1` | `1` zero mean volume flux (closed flume); `2` zero mean Eulerian velocity. With a current (`current_type=1`, stream function) the mean flux is `current_U·d` (mode 1) or the mean Eulerian velocity is `current_U` (mode 2). |
 | `wave_Hs, wave_Tp, wave_gamma` | `0`, `1`, `3.3` | JONSWAP significant height, peak period, peak enhancement. |
 | `wave_nfreq, wave_seed` | `200`, `12345` | JONSWAP components and phase seed. |
 | `wave_series_file` | `''` | Type 4: text file, columns `t eta` (`#` and blank lines skipped, `t` strictly increasing): the surface elevation at the inlet at simulation time `t`. The mean is removed; components use finite-depth dispersion in `vof_level`. |
@@ -361,7 +392,7 @@ Numerical wave flume: Dirichlet wave inlet plus relaxation zones. Needs `vof_flo
 | `wave_gen_len, wave_abs_len` | `0` | Generation (inlet) and absorption (outlet) zone lengths [m]. |
 | `wave_relax_rate` | `20` | Relaxation rate [1/s] at full strength. |
 | `wave_ramp_time` | `0` | Start-up ramp [s]. |
-| `current_type` | `0` | Mean throughflow added in the water (and as absorption target): `0` none, `1` uniform, `2` log law, `3` power law. Needs `wave_type>0`; ramped with `wave_ramp_time`. |
+| `current_type` | `0` | Mean throughflow added in the water (and as absorption target): `0` none, `1` uniform, `2` log law, `3` power law. Needs `wave_type>0`; ramped with `wave_ramp_time`. The waves are generated at the Doppler-shifted wave number `(ω − k·U)² = g k tanh(kd)`, `U = current_U`; `wave_type=2` takes `current_type=1` only. |
 | `current_U` | `0` | Depth-mean current [m/s]. |
 | `current_z0` | `1e-3` | Bed roughness of the log-law current [m]. |
 | `current_n` | `7` | Power-law exponent denominator, `u ~ (y/d)^(1/n)`. |
